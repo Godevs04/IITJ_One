@@ -62,6 +62,8 @@ export type HomeServiceKey = (typeof HOME_SERVICES)[number]['key'];
 export const QUICK_LINK_KEYS: HomeServiceKey[] = [
   'linkOfficial', 'linkErp', 'linkMess', 'linkLibrary', 'linkSecurity',
   'linkWifi', 'linkIdCard', 'linkTransport', 'linkPhc', 'linkMoodle',
+  // Added after the wireframe: the yearly Academic Calendar (a six-row grid, the last row holding one card).
+  'calendar',
 ];
 
 export interface HomeServicesLayout {
