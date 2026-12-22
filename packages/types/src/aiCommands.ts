@@ -26,11 +26,25 @@ export const AI_ACTIONS = [
   'update_holiday',
   'remove_holiday',
   'temporary_mess_update',
+  'create_calendar_event',
+  'update_calendar_event',
+  'remove_calendar_event',
+  'update_erickshaw_fare',
 ] as const;
 export type AiActionName = (typeof AI_ACTIONS)[number];
 
 /** Read-only questions — answered from current data, never create a command. */
-export const AI_QUERIES = ['mess_pricing', 'buses', 'notices', 'holidays', 'transport_alerts'] as const;
+export const AI_QUERIES = [
+  'mess_pricing',
+  'buses',
+  'notices',
+  'holidays',
+  'transport_alerts',
+  'mess_menu',
+  'health_center',
+  'calendar',
+  'erickshaw',
+] as const;
 export type AiQueryName = (typeof AI_QUERIES)[number];
 
 export type AiRiskLevel = 'low' | 'medium' | 'high';
@@ -60,6 +74,10 @@ export const AI_ACTION_POLICIES: Record<AiActionName, AiActionPolicy> = {
   update_holiday: { label: 'Edit holiday', risk: 'medium', confirmLabel: 'Save changes' },
   remove_holiday: { label: 'Remove holiday', risk: 'high', confirmLabel: 'Remove holiday' },
   temporary_mess_update: { label: 'Temporary mess update', risk: 'high', confirmLabel: 'Confirm mess update' },
+  create_calendar_event: { label: 'Add calendar event', risk: 'medium', confirmLabel: 'Add event' },
+  update_calendar_event: { label: 'Edit calendar event', risk: 'medium', confirmLabel: 'Save changes' },
+  remove_calendar_event: { label: 'Remove calendar event', risk: 'high', confirmLabel: 'Remove event' },
+  update_erickshaw_fare: { label: 'Change e-rickshaw fare', risk: 'medium', confirmLabel: 'Change fare' },
 };
 
 // ─── Lifecycle ────────────────────────────────────────────────────────────────
@@ -134,7 +152,7 @@ export interface AiQuestion {
 
 export interface AiResolvedEntity {
   field: string;
-  kind: 'notice' | 'bus' | 'trip' | 'mess_pricing' | 'transport_alert' | 'holiday' | 'calendar_event';
+  kind: 'notice' | 'bus' | 'trip' | 'mess_pricing' | 'transport_alert' | 'holiday' | 'calendar_event' | 'erickshaw_fare';
   id: string;
   label: string;
   /** Where the value came from, e.g. "Timetable", "Academic calendar". */
@@ -261,6 +279,8 @@ export interface AiHistoryItem {
   status: AiCommandStatus;
   adminId: string;
   auditId: string | null;
+  /** The admin message that started the command (lets the admin page reuse it). */
+  originalPrompt?: string;
   createdAt: string;
   updatedAt: string;
 }

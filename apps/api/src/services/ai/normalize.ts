@@ -158,3 +158,17 @@ const STOP = new Set(['the', 'about', 'notice', 'alert', 'holiday', 'that', 'thi
 export function keywords(text: string): string[] {
   return [...new Set(text.toLowerCase().replace(/'s\b/g, '').split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w)))];
 }
+
+/**
+ * Keywords for matching academic-calendar titles. IITJ's calendar says "Major Semester Examination" and
+ * "Minor Examination", while admins say "end sem" and "mid sem" — map the everyday names first.
+ */
+export function calendarKeywords(text: string): string[] {
+  const t = text
+    .toLowerCase()
+    .replace(/\b(?:end|final)[- ]?sem(?:ester)?s?\b/g, 'major')
+    .replace(/\bmid[- ]?sem(?:ester)?s?\b/g, 'minor')
+    .replace(/\bfinals?(?=\s+exam)/g, 'major')
+    .replace(/\b(?:exams?|examinations?)\b/g, 'exam');
+  return keywords(t);
+}

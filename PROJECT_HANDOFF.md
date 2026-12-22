@@ -42,7 +42,7 @@ npm-workspaces monorepo (`apps/*`, `packages/*`), Node **24.x** (`engines`), npm
 
 Production API: `https://api.iitjone.in/api/v1`.
 
-Backend layering (keep to it): `admin route → service (apps/api/src/services/*) → store (store/index.ts) → Mongo | fallback`. Every write goes through `bumpVersion(...)`, which bumps `meta.versions` (mobile sync), writes the audit log and invalidates cache. AI Admin (`services/ai/*`, admin `/ai` page) is committed; see its design rules in §7.
+Backend layering (keep to it): `admin route → service (apps/api/src/services/*) → store (store/index.ts) → Mongo | fallback`. Every write goes through `bumpVersion(...)`, which bumps `meta.versions` (mobile sync), writes the audit log and invalidates cache. AI Admin (`services/ai/*`, admin `/ai` page) is committed; see its design rules in §7. Actions: notices, mess prices, temporary mess updates, transport alerts, bus cancellation, holidays, academic-calendar events (add/move/rename/remove) and e-rickshaw fares. Read-only questions: mess prices, mess menu, buses, PHC doctors, calendar ("end sem" → Major, "mid sem" → Minor), e-rickshaw, notices, holidays, alerts. Production runs the built-in `rules` interpreter unless `AI_PROVIDER`/`AI_API_KEY` are set. Test it locally with `npm run dev:isolated -w @iitj1/api` (in-memory) and the admin pointed at it via `NEXT_PUBLIC_API_URL`.
 
 Mobile data flow: `SyncEngine` pulls modules by version; a 404 = `not_found` (not a failure). "Sync failed — using cached data" appears only when global sync status is `failed` (usually: API URL unreachable from the device).
 
