@@ -506,6 +506,41 @@ async function fetchAllDoctorSchedules(iframeSrc: string): Promise<DoctorSchedul
   return days.filter((d): d is DoctorScheduleDay => d !== null).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/**
+ * The institute's published doctor-schedule sheet, as embedded on the doctors-schedule page. Used only when
+ * that page cannot be reached (or carries no sheet), so a slow or blocked www.iitj.ac.in no longer freezes the
+ * duty roster: the sheet itself lives on Google and stays reachable. A link found on the page always wins
+ * and replaces this for the life of the process.
+ */
+const KNOWN_SCHEDULE_SHEET_URL =
+  'https://docs.google.com/spreadsheets/d/e/2PACX-1vS51cG45BYjHA2c3e1lV2_rj4wtHlQKLhIPsPNB5yZjxKV_BABT1cDmT38ymcz-twmrTXyoLCUYTM87/pubhtml';
+
+let lastSeenScheduleSheetUrl: string | null = null;
+
+type SheetUrlSource = 'page' | 'remembered' | 'known';
+
+/** Where to read the roster from: the sheet the institute page embeds, else the last one seen, else the known one. */
+async function resolveScheduleSheetUrl(
+  fetcher: (url: string) => Promise<string> = fetchPage,
+): Promise<{ url: string; source: SheetUrlSource }> {
+  try {
+    const src = findDoctorScheduleIframe(await fetcher(DOCTORS_SCHEDULE_URL));
+    if (src && src.includes('docs.google.com/spreadsheets')) {
+      lastSeenScheduleSheetUrl = src;
+      return { url: src, source: 'page' };
+    }
+    console.warn('[healthCenterSync] Doctors-schedule page has no sheet embedded; using the last known sheet.');
+  } catch (err) {
+    console.warn(
+      '[healthCenterSync] Doctors-schedule page unreachable; reading the sheet directly:',
+      (err as Error).message,
+    );
+  }
+  return lastSeenScheduleSheetUrl
+    ? { url: lastSeenScheduleSheetUrl, source: 'remembered' }
+    : { url: KNOWN_SCHEDULE_SHEET_URL, source: 'known' };
+}
+
 function computeSignature(doc: HealthCenterDoc): string {
   const { dataSource: _d, lastSyncedAt: _s, lastAttemptedAt: _a, ...rest } = doc;
   return JSON.stringify(rest);
@@ -590,14 +625,13 @@ export async function runDoctorScheduleOnlySync(campusId: string = config.campus
     const existing = await getHealthCenter(campusId);
     if (!existing) return; // full runSync will seed this campus first
 
-    const scheduleHtml = await fetchPage(DOCTORS_SCHEDULE_URL);
-    const scheduleIframeSrc = findDoctorScheduleIframe(scheduleHtml);
-    if (!scheduleIframeSrc) {
-      console.log('[healthCenterSync] Doctor-schedule-only tick: no iframe found.');
+    const sheet = await resolveScheduleSheetUrl();
+    const doctorSchedules = await fetchAllDoctorSchedules(sheet.url);
+    // A fallback read that finds nothing proves nothing — keep the roster already stored.
+    if (sheet.source !== 'page' && doctorSchedules.length === 0) {
+      console.warn('[healthCenterSync] Doctor-schedule-only tick: fallback sheet returned no days; keeping stored roster.');
       return;
     }
-
-    const doctorSchedules = await fetchAllDoctorSchedules(scheduleIframeSrc);
     const candidate: HealthCenterDoc = { ...existing, doctorSchedules, lastAttemptedAt };
 
     if (computeSignature(candidate) === computeSignature(existing)) {
@@ -644,5 +678,10 @@ export const __testing = {
   extractPublishId,
   buildCsvUrl,
   normalizeHeader,
+  resolveScheduleSheetUrl,
+  KNOWN_SCHEDULE_SHEET_URL,
+  resetRememberedSheetUrl: () => {
+    lastSeenScheduleSheetUrl = null;
+  },
   SECTIGO_INTERMEDIATE_CA_PEM,
 };
