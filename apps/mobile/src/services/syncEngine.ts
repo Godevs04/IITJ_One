@@ -336,7 +336,9 @@ class SyncEngine {
       );
     } catch (error) {
       if (__DEV__) {
-        console.error('🔄 [SyncEngine] Manifest fetch failed:', error);
+        // Being offline is expected and already handled (cached data + the sync banner), so it is a
+        // warning; only a failure that retrying cannot fix is logged as an error.
+        (isRetryableError(error) ? console.warn : console.error)('🔄 [SyncEngine] Manifest fetch failed:', error);
       }
       const msg = error instanceof Error ? error.message : 'Manifest fetch failed';
       Analytics.trackEvent('sync_failed', { reason: msg });
@@ -388,7 +390,7 @@ class SyncEngine {
         }
 
         if (__DEV__) {
-          console.error(
+          console.warn(
             `🔄 [SyncEngine] Fetching module "${module}" failed (attempt ${attempt + 1}/${
               RETRY_DELAYS.length + 1
             }):`,
