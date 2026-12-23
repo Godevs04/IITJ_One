@@ -62,7 +62,14 @@
       "./plugins/withStripMediaPermissions.js",
       "./plugins/withFirebaseMessagingManifestFix.js",
       "expo-router",
-      "@react-native-firebase/app",
+      [
+        "@react-native-firebase/app",
+        {
+          "ios": {
+            "disableSPM": true
+          }
+        }
+      ],
       "@react-native-firebase/crashlytics",
       "@react-native-firebase/perf",
       [
