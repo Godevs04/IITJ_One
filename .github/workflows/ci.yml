@@ -90,6 +90,8 @@ jobs:
       JWT_REFRESH_SECRET: ci-only-refresh-secret-differs-min32c
       NODE_ENV: test
       PORT: 6002
+      # Live bus tracking is off by default; the integration suite tests it switched on.
+      LIVE_TRACKING_ENABLED: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

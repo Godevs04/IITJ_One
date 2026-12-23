@@ -32,6 +32,37 @@ let client: Redis | null = null;
 let connected = false;
 let connectAttempted = false;
 
+/**
+ * Quota circuit breaker. Hosted Redis plans (Upstash) reject every command once the request allowance is
+ * spent ("ERR max requests limit exceeded"). Retrying cannot help until the allowance resets, so the first
+ * such reply parks Redis for a cool-down: callers get `null` from getRedisClient() and use their in-memory
+ * fallbacks without sending anything. After the cool-down one command is let through; if the allowance is
+ * still spent, that single failure parks it again.
+ */
+const QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
+let suspendedUntil = 0;
+
+export function isRedisQuotaError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  return /max requests limit exceeded|max daily request limit|quota exceeded/i.test(message);
+}
+
+/** Parks Redis for the cool-down. Returns true when this call started a new suspension (so it is logged once). */
+export function suspendRedisForQuota(now: number = Date.now()): boolean {
+  const alreadySuspended = now < suspendedUntil;
+  suspendedUntil = now + QUOTA_COOLDOWN_MS;
+  if (!alreadySuspended) {
+    log.warn('redis request quota exhausted — using in-memory fallbacks until the cool-down ends', {
+      retryInMinutes: QUOTA_COOLDOWN_MS / 60_000,
+    });
+  }
+  return !alreadySuspended;
+}
+
+export function isRedisSuspended(now: number = Date.now()): boolean {
+  return now < suspendedUntil;
+}
+
 function createClient(): Redis {
   if (!RedisClient) {
     throw new Error('ioredis is not installed');
@@ -40,7 +71,15 @@ function createClient(): Redis {
     lazyConnect: true,
     maxRetriesPerRequest: 2,
     retryStrategy: (times) => Math.min(times * 500, 5000),
-    reconnectOnError: () => true,
+    // ioredis calls this for every error reply. Reconnecting cannot fix a spent quota — it only produced a
+    // connect → fail → close loop every few seconds — so that case parks Redis instead of reconnecting.
+    reconnectOnError: (err) => {
+      if (isRedisQuotaError(err)) {
+        suspendRedisForQuota();
+        return false;
+      }
+      return true;
+    },
   });
 
   redis.on('ready', () => {
@@ -78,12 +117,12 @@ export async function initRedis(): Promise<void> {
 }
 
 export function isRedisConnected(): boolean {
-  return connected;
+  return connected && !isRedisSuspended();
 }
 
 /** Returns the client only when actually connected — callers should always check this rather than assuming a non-null client is usable (ioredis queues commands while reconnecting, which we deliberately avoid relying on for these use cases). */
 export function getRedisClient(): Redis | null {
-  return connected ? client : null;
+  return connected && !isRedisSuspended() ? client : null;
 }
 
 /** For the Socket.IO adapter, which needs its own dedicated pub/sub connections regardless of the shared client's state — still gated by the same REDIS_URL/connected check. */
@@ -99,3 +138,11 @@ export async function disconnectRedis(): Promise<void> {
     connected = false;
   }
 }
+
+// Exported for unit tests only.
+export const __testing = {
+  QUOTA_COOLDOWN_MS,
+  resetSuspension: () => {
+    suspendedUntil = 0;
+  },
+};

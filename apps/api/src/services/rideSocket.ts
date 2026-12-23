@@ -3,6 +3,7 @@ import { validateGpsUpdate, type GpsRejectReason } from './gpsValidation';
 import { recordAcceptedPing, removeContributor, getContributor, computeAndPersistBusState } from './busFusion';
 import { getRideSessionBySessionId, touchRideSession, insertGpsPing, getTripById } from '../store';
 import { incrementCounter } from './metrics';
+import { config } from '../config';
 import { getRedisClient } from './redisClient';
 import { gpsUpdatesTotal, socketEventsTotal, socketReconnectsTotal } from './prometheusMetrics';
 import { log } from '../utils/logger';
@@ -56,6 +57,7 @@ type SocketRejectReason =
   | 'campus_mismatch'
   | 'throttled'
   | 'internal_error'
+  | 'live_tracking_disabled'
   | GpsRejectReason;
 
 type Ack = (response: { ok: boolean; reason?: SocketRejectReason; [key: string]: unknown }) => void;
@@ -190,6 +192,11 @@ export function registerRideSocketHandlers(io: Server): void {
 
     socket.on('location:update', async (payload: LocationUpdatePayload, ack?: Ack) => {
       try {
+        if (!config.liveTrackingEnabled) {
+          socketEventsTotal.inc({ event: 'location:update', result: 'rejected' });
+          ack?.({ ok: false, reason: 'live_tracking_disabled' });
+          return;
+        }
         if (
           !payload ||
           typeof payload.sessionId !== 'string' ||

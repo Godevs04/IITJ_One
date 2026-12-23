@@ -6,6 +6,7 @@ import { ensureTodaysTrips } from '../../services/tripMaterialization';
 import { computeAndPersistBusState } from '../../services/busFusion';
 import { getVehicleById } from '../../store';
 import { getTimeProvider } from '../../services/timeProvider';
+import { config } from '../../config';
 
 const router = Router();
 
@@ -16,6 +17,11 @@ router.get(
   validateQuery(transportLiveQuerySchema),
   asyncHandler(async (req: Request, res: Response) => {
     const { campus } = (req as Request & { validatedQuery: { campus: string } }).validatedQuery;
+    // Switched off: same response shape with no trips, so every installed app version simply shows no live buses.
+    if (!config.liveTrackingEnabled) {
+      res.json({ campusId: campus, trips: [] });
+      return;
+    }
     const now = getTimeProvider().now();
     const trips = await ensureTodaysTrips(campus, now);
 

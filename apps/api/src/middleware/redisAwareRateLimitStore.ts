@@ -23,8 +23,13 @@ export class RedisAwareStore implements Store {
     this.#prefix = prefix;
   }
 
-  #key(key: string): string {
-    return `ratelimit:${this.#prefix}:${key}`;
+  /** Fixed-window key: the window number is part of the key, so the reset time needs no extra PTTL read. */
+  #key(key: string, windowStart: number): string {
+    return `ratelimit:${this.#prefix}:${key}:${windowStart}`;
+  }
+
+  #windowStart(now: number = Date.now()): number {
+    return Math.floor(now / this.#windowMs) * this.#windowMs;
   }
 
   init(options: Options): void {
@@ -36,11 +41,12 @@ export class RedisAwareStore implements Store {
     const redis = getRedisClient();
     if (!redis) return this.#memoryStore.increment(key);
     try {
-      const redisKey = this.#key(key);
+      const windowStart = this.#windowStart();
+      const redisKey = this.#key(key, windowStart);
       const totalHits = await redis.incr(redisKey);
+      // One command per request; the expiry is set once, on the first hit of each window.
       if (totalHits === 1) await redis.pexpire(redisKey, this.#windowMs);
-      const ttl = await redis.pttl(redisKey);
-      return { totalHits, resetTime: new Date(Date.now() + (ttl > 0 ? ttl : this.#windowMs)) };
+      return { totalHits, resetTime: new Date(windowStart + this.#windowMs) };
     } catch (err) {
       log.warn('redis rate-limit increment failed — falling back to in-memory store', { prefix: this.#prefix, error: (err as Error).message });
       return this.#memoryStore.increment(key);
@@ -54,7 +60,7 @@ export class RedisAwareStore implements Store {
       return;
     }
     try {
-      await redis.decr(this.#key(key));
+      await redis.decr(this.#key(key, this.#windowStart()));
     } catch (err) {
       log.warn('redis rate-limit decrement failed', { prefix: this.#prefix, error: (err as Error).message });
     }
@@ -64,7 +70,7 @@ export class RedisAwareStore implements Store {
     const redis = getRedisClient();
     if (redis) {
       try {
-        await redis.del(this.#key(key));
+        await redis.del(this.#key(key, this.#windowStart()));
       } catch (err) {
         log.warn('redis rate-limit reset failed', { prefix: this.#prefix, error: (err as Error).message });
       }
