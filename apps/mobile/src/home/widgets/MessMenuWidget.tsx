@@ -57,9 +57,25 @@ export function MessMenuWidget({ now }: { now: Date }) {
   return (
     <WidgetCard
       title="Mess Menu"
-      onPress={() => router.push('/(tabs)/menu')}
+      onPress={() => router.push('/menu')}
       accessibilityLabel="Open the full mess menu"
-      right={<DietPreferenceSelect value={pref} onChange={setPref} />}
+      right={
+        menu && statusLabel ? (
+          <View
+            style={[
+              styles.status,
+              { backgroundColor: status?.state === 'open' ? theme.highlight : theme.surfaceMuted },
+            ]}
+          >
+            <Text
+              numberOfLines={1}
+              style={[styles.statusText, { color: status?.state === 'open' ? theme.onHighlight : theme.text }]}
+            >
+              {statusLabel}
+            </Text>
+          </View>
+        ) : null
+      }
     >
       {!menu ? (
         <Text style={[styles.empty, { color: theme.textMuted }]}>
@@ -86,6 +102,7 @@ export function MessMenuWidget({ now }: { now: Date }) {
                     },
                   ]}
                 >
+                  {isNow ? <View style={[styles.nowDot, { backgroundColor: theme.highlight }]} /> : null}
                   <Text
                     numberOfLines={1}
                     style={[
@@ -95,29 +112,27 @@ export function MessMenuWidget({ now }: { now: Date }) {
                   >
                     {MEAL_LABELS[meal]}
                   </Text>
-                  {isNow ? (
-                    <View style={[styles.nowBadge, { backgroundColor: theme.highlight }]}>
-                      <Text style={[styles.nowText, { color: theme.onHighlight }]}>NOW</Text>
-                    </View>
-                  ) : null}
                 </Pressable>
               );
             })}
           </View>
 
-          <Pressable
-            onPress={() => router.push('/(tabs)/menu')}
-            accessibilityRole="link"
-            accessibilityLabel={`${MEAL_LABELS[selected]} menu. Open the full mess menu`}
-            style={({ pressed }) => [
-              styles.panel,
-              {
-                borderColor: status?.state === 'open' ? theme.primary : theme.border,
-                borderWidth: status?.state === 'open' ? 2 : StyleSheet.hairlineWidth,
-              },
-              pressed && { opacity: 0.85 },
-            ]}
-          >
+          <View style={styles.panel}>
+            <View style={styles.panelTop}>
+              <View style={styles.footerItem}>
+                <MaterialIcons name="schedule" size={16} color={theme.textMuted} />
+                <Text style={[styles.footerText, { color: theme.textMuted }]} numberOfLines={1}>
+                  {windows[selected].timeLabel}
+                </Text>
+              </View>
+              <DietPreferenceSelect value={pref} onChange={setPref} />
+            </View>
+            <Pressable
+              onPress={() => router.push('/menu')}
+              accessibilityRole="link"
+              accessibilityLabel={`${MEAL_LABELS[selected]} menu. Open the full mess menu`}
+              style={({ pressed }) => [styles.panelLink, pressed && { opacity: 0.85 }]}
+            >
             <View style={styles.dishes}>
               {shown.length > 0 ? (
                 shown.map((dish, i) => (
@@ -138,25 +153,11 @@ export function MessMenuWidget({ now }: { now: Date }) {
               ) : null}
             </View>
             <View style={[styles.panelFooter, { borderTopColor: theme.border }]}>
-              <View style={styles.footerItem}>
-                <MaterialIcons name="schedule" size={14} color={theme.textMuted} />
-                <Text style={[styles.footerText, { color: theme.textMuted }]} numberOfLines={1}>
-                  {windows[selected].timeLabel}
-                </Text>
-              </View>
-              {statusLabel ? (
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.footerStatus,
-                    { color: status?.state === 'open' ? theme.linkText : theme.textMuted },
-                  ]}
-                >
-                  {statusLabel}
-                </Text>
-              ) : null}
+              <Text style={[styles.more, { color: theme.linkText }]}>See the full menu</Text>
+              <MaterialIcons name="arrow-forward" size={16} color={theme.linkText} />
             </View>
-          </Pressable>
+            </Pressable>
+          </View>
         </View>
       )}
     </WidgetCard>
@@ -165,42 +166,34 @@ export function MessMenuWidget({ now }: { now: Date }) {
 
 const styles = StyleSheet.create({
   body: {
-    flexDirection: 'row',
-    gap: AppSpacing.sm,
+    gap: AppSpacing.md,
   },
   tabs: {
-    width: 104,
-    gap: AppSpacing.sm,
+    flexDirection: 'row',
+    gap: AppSpacing.xs,
   },
   tab: {
+    flex: 1,
     minHeight: 44,
-    borderRadius: AppRadius.md,
+    borderRadius: AppRadius.full,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: AppSpacing.sm,
-    paddingVertical: AppSpacing.xs,
+    paddingHorizontal: AppSpacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: 4,
   },
   tabText: {
     ...AppTypography.bodySmall,
     fontSize: 13,
   },
-  nowBadge: {
-    alignSelf: 'flex-start',
-    borderRadius: AppRadius.sm,
-    paddingHorizontal: 6,
-    marginTop: 2,
-  },
-  nowText: {
-    ...AppTypography.small,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+  nowDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   panel: {
-    flex: 1,
-    borderRadius: AppRadius.md,
-    padding: AppSpacing.sm + 4,
-    justifyContent: 'space-between',
-    gap: AppSpacing.sm,
+    gap: AppSpacing.md,
   },
   dishes: {
     gap: 6,
@@ -217,18 +210,38 @@ const styles = StyleSheet.create({
   },
   dishText: {
     ...AppTypography.bodySmall,
-    fontSize: 13,
-    lineHeight: 18,
     flex: 1,
   },
   more: {
     ...AppTypography.bodySmall,
     fontWeight: '600',
   },
+  panelTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: AppSpacing.sm,
+  },
+  panelLink: {
+    gap: AppSpacing.md,
+  },
   panelFooter: {
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: AppSpacing.sm,
-    gap: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: AppSpacing.sm,
+  },
+  status: {
+    borderRadius: AppRadius.full,
+    paddingHorizontal: AppSpacing.md,
+    paddingVertical: AppSpacing.xs,
+    flexShrink: 1,
+  },
+  statusText: {
+    ...AppTypography.bodySmall,
+    fontWeight: '700',
   },
   footerItem: {
     flexDirection: 'row',
@@ -237,10 +250,6 @@ const styles = StyleSheet.create({
   },
   footerText: {
     ...AppTypography.bodySmall,
-  },
-  footerStatus: {
-    ...AppTypography.bodySmall,
-    fontWeight: '700',
   },
   empty: {
     ...AppTypography.body,

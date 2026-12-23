@@ -19,6 +19,88 @@ const TIME_RE = /\b(\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.))|\b(\d{1,2}:\d{
 const PRICE_RE = /(?:₹|\brs\.?\s*|\binr\s*)\s*(-?\d+(?:\.\d+)?)|(-?\d+(?:\.\d+)?)\s*(?:rupees|rs\b)/;
 const MESS_WORDS = /\b(?:price|prices|pricing|mess|pay ?(?:&|and|n) ?use|veg|non-?veg|breakfast|lunch|dinner|snacks?|thali|regular plan)\b|₹/;
 
+const CALENDAR_WORDS =
+  /\b(?:calendar|exams?|examinations?|mid-?sem(?:ester)?|end-?sem(?:ester)?|semester|registration|deadline|convocation|fest|events?|classes|vacation|orientation|quiz|workshop|seminar|ceremony)\b/;
+
+/** "Tech Fest on 12 Jan to 14 Jan" → "Tech Fest" (cuts where the date part starts). */
+function cutAtDate(text: string): string {
+  const re = /\s+(?:on|from|starting|between|for|till|until|to|,)\s+|,\s*/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const rest = text.slice(m.index + m[0].length).toLowerCase();
+    if (DATE_RE.exec(rest)?.index === 0) return text.slice(0, m.index);
+  }
+  return text;
+}
+
+/** "from 12 Jan to 14 Jan" → both dates; otherwise the first date mentioned. */
+function dateRange(t: string, slots: Params): Params {
+  const range = /\b(?:from|between)\s+(.+?)\s+(?:to|till|until|through|and|-)\s+(.+?)[.!]?$/.exec(t);
+  if (range) {
+    const a = DATE_RE.exec(range[1]);
+    const b = DATE_RE.exec(range[2]);
+    if (a && b) return { date: a[1], endDate: b[1] };
+  }
+  return slots.date !== undefined ? { date: slots.date } : {};
+}
+
+function calendarType(t: string): string | undefined {
+  if (/\b(?:exams?|examinations?|mid-?sem|end-?sem|quiz|test)\b/.test(t)) return 'exam';
+  if (/\b(?:deadline|last date)\b/.test(t)) return 'deadline';
+  if (/\borientation\b/.test(t)) return 'orientation';
+  if (/\bregistration\b/.test(t)) return 'administrative';
+  if (/\b(?:vacation|break)\b/.test(t)) return 'break';
+  if (/\b(?:fest|event|workshop|talk|convocation|ceremony)\b/.test(t)) return 'event';
+  return undefined;
+}
+
+function detectCalendarCommand(raw: string, t: string, slots: Params): AiInterpretation | null {
+  const mentionsCalendar = /\bcalendar\b/.test(t);
+  if (!mentionsCalendar && (!CALENDAR_WORDS.test(t) || /\b(?:menu|breakfast|lunch|dinner|snacks?|bus|buses|notice|announcement|alert|price)\b/.test(t))) return null;
+  const clean = raw.replace(/\s+(?:to|on|in|into|from)\s+the\s+(?:academic\s+)?calendar\b/i, '').trim();
+  if (/^(?:please\s+)?(?:remove|delete|drop|take off|cancel)\b/i.test(clean)) {
+    const ref = after(/^(?:please\s+)?(?:remove|delete|drop|take off|cancel)\s+(?:the\s+)?(.+?)(?:\s+(?:event|entry))?[.!]?$/i, clean);
+    return { intent: 'command', action: 'remove_calendar_event', parameters: ref ? { event: ref } : {} };
+  }
+  const rename = /^(?:please\s+)?rename\s+(?:the\s+)?(.+?)\s+to\s+(.+?)[.!]?$/i.exec(clean);
+  if (rename) return { intent: 'command', action: 'update_calendar_event', parameters: { event: rename[1].trim(), title: rename[2].trim().replace(/^["“]|["”]$/g, '') } };
+  if (/^(?:please\s+)?(?:move|postpone|prepone|reschedule|shift|change|update|edit|extend)\b/i.test(clean)) {
+    const params: Params = { ...dateRange(t, {}) };
+    const target = /\s(?:to|till|until)\s+(.+?)[.!]?$/i.exec(clean);
+    if (!params.date && target) {
+      const d = DATE_RE.exec(target[1].toLowerCase());
+      if (d) params[/^(?:please\s+)?extend\b/i.test(clean) ? 'endDate' : 'date'] = d[1];
+    }
+    const ref = after(/^(?:please\s+)?(?:move|postpone|prepone|reschedule|shift|change|update|edit|extend)\s+(?:the\s+)?(.+)$/i, clean);
+    if (ref) params.event = cutAtDate(ref).replace(/\s+(?:event|entry|date|dates)$/i, '').trim();
+    return { intent: 'command', action: 'update_calendar_event', parameters: params };
+  }
+  if (/^(?:please\s+)?(?:add|create|schedule|put|mark|announce|set up)\b/i.test(clean)) {
+    const params: Params = { ...dateRange(t, slots) };
+    const rest = after(/^(?:please\s+)?(?:add|create|schedule|put|mark|announce|set up)\s+(?:an?\s+|the\s+)?(?:new\s+)?(?:calendar\s+)?(?:(?:event|entry)\s+)?(?:called\s+|titled\s+|named\s+|for\s+)?[:\-]?\s*(.+)$/i, clean);
+    const named = rest ? (/^(?:[a-z-]+\s+){0,2}(?:called|titled|named)\s+(.+)$/i.exec(rest)?.[1] ?? rest) : '';
+    const bare = named ? cutAtDate(named).replace(/^["“]|["”]$/g, '').trim() : '';
+    const title = bare ? bare[0].toUpperCase() + bare.slice(1) : '';
+    // A "title" that is only a date ("add an exam on Friday") isn't a title — the backend will ask.
+    if (title && DATE_RE.exec(title.toLowerCase())?.index !== 0) params.title = title;
+    const type = calendarType(t);
+    if (type) params.type = type;
+    return { intent: 'command', action: 'create_calendar_event', parameters: params };
+  }
+  return null;
+}
+
+function detectErickshawCommand(raw: string, t: string, slots: Params): AiInterpretation | null {
+  if (!/\b(?:e-?rickshaws?|rickshaws?|toto)\b/.test(t) || !/\b(?:fares?|price|rate|charge)\b/.test(t)) return null;
+  if (!/\b(?:change|set|update|make|raise|increase|reduce|lower|cut|revise)\b/.test(t)) return null;
+  const params: Params = {};
+  if (slots.price !== undefined) params.price = slots.price;
+  const noPrice = raw.replace(/\s*(?:to|at|as|=)?\s*(?:₹|\brs\.?\s*|\binr\s*)\s*\d+(?:\.\d+)?(?:\s*(?:rupees|rs\b))?|\s*(?:to|at|as)?\s*\b\d+(?:\.\d+)?\s*(?:rupees|rs\b)/gi, '');
+  const route = after(/(?:fares?|price|rate|charge)\s+(?:for|from|of|on)\s+(?:the\s+)?(.+?)(?:\s+(?:route|ride|trip))?[.!]?$/i, noPrice);
+  if (route) params.route = route;
+  return { intent: 'command', action: 'update_erickshaw_fare', parameters: params };
+}
+
 const SMALL = new Set(['a', 'an', 'the', 'at', 'to', 'of', 'on', 'in', 'for', 'and', 'or', 'by', 'from']);
 
 /** "the library will close at 6 PM today." → "Library Will Close at 6 PM Today" */
@@ -70,14 +152,22 @@ function extractSlots(t: string): Params {
 }
 
 function detectQuery(t: string, slots: Params): AiInterpretation | null {
-  const asks = /^(?:what|which|show|list|how much|how many|are there|is there|tell me|give me|when)\b/.test(t) || /\?\s*$/.test(t);
-  if (!asks || /^(?:can you |could you |please )?(?:post|cancel|delete|remove|add|change|update|create)\b/.test(t)) return null;
+  const asks = /^(?:what|which|who|show|list|how much|how many|are there|is there|tell me|give me|when)\b/.test(t) || /\?\s*$/.test(t);
+  if (!asks || /^(?:can you |could you |please )?(?:post|cancel|delete|remove|add|change|update|create|set|make|move|schedule|postpone|reschedule|rename|edit|mark)\b/.test(t)) return null;
   const pick = (keys: string[]) => Object.fromEntries(keys.filter((k) => slots[k] !== undefined).map((k) => [k, slots[k]]));
+  if (/\b(?:e-?rickshaws?|rickshaws?|toto)\b/.test(t)) return { intent: 'query', query: 'erickshaw', parameters: {} };
+  if (/\b(?:doctors?|phc|health ?cent(?:er|re)|medical officers?|on duty|specialists?)\b/.test(t)) return { intent: 'query', query: 'health_center', parameters: pick(['date']) };
   if (MESS_WORDS.test(t) && /\b(?:price|prices|pricing|cost|rate|rates|pay|charge|charges|plan)\b|how much|₹/.test(t) && !/\bbus/.test(t)) return { intent: 'query', query: 'mess_pricing', parameters: pick(['plan', 'meal', 'diet']) };
   if (/\b(?:alert|alerts)\b/.test(t)) return { intent: 'query', query: 'transport_alerts', parameters: {} };
   if (/\b(?:bus|buses|trips?|transport|shuttle|route)\b/.test(t)) return { intent: 'query', query: 'buses', parameters: pick(['date', 'route']) };
   if (/\bnotices?\b/.test(t)) return { intent: 'query', query: 'notices', parameters: {} };
   if (/\bholidays?\b/.test(t)) return { intent: 'query', query: 'holidays', parameters: {} };
+  if (/\b(?:menu|breakfast|lunch|snacks?|dinner|food|served|serving)\b/.test(t)) return { intent: 'query', query: 'mess_menu', parameters: pick(['date', 'meal', 'diet']) };
+  if (CALENDAR_WORDS.test(t)) {
+    const about = /\b(?:when (?:is|are|does|do|will)|dates? (?:of|for))\s+(?:the\s+)?(.+?)(?:\s+(?:start|starts|begin|begins|end|ends|happen|held|be held|scheduled))?\s*\??$/.exec(t);
+    const parameters: Params = about && !DATE_RE.test(about[1]) ? { about: about[1].replace(/^(?:next|this|upcoming)\s+/, '') } : pick(['date']);
+    return { intent: 'query', query: 'calendar', parameters };
+  }
   return null;
 }
 
@@ -87,6 +177,9 @@ function after(re: RegExp, raw: string): string | undefined {
 }
 
 function detectCommand(raw: string, t: string, slots: Params): AiInterpretation | null {
+  const erickshaw = detectErickshawCommand(raw, t, slots);
+  if (erickshaw) return erickshaw;
+
   // Holidays
   if (/\bholiday\b/.test(t)) {
     if (/\b(?:remove|delete|cancel|drop|scrap)\b/.test(t)) {
@@ -169,6 +262,10 @@ function detectCommand(raw: string, t: string, slots: Params): AiInterpretation 
       return { intent: 'command', action: 'create_notice', parameters: params };
     }
   }
+
+  // Academic calendar events (after holidays and notices, which have their own wording).
+  const calendarCommand = detectCalendarCommand(raw, t, slots);
+  if (calendarCommand) return calendarCommand;
 
   // "Tell students …" — a transport alert when it is about buses, otherwise a notice.
   const broadcast = /^(?:please\s+)?(?:tell|inform|notify|let|warn|alert)\s+(?:all\s+|the\s+)?(?:students|everyone|everybody|riders|people|users|residents)\s+(?:know\s+)?(?:that\s+)?(.+)$/i.exec(raw.trim());
@@ -338,7 +435,6 @@ export function interpretWithRules(req: InterpretRequest): AiInterpretation {
   const slots = extractSlots(t);
   const query = detectQuery(t, slots);
   if (query) return query;
-  if (/^(?:what|which|show|list|when)\b/.test(t) && /\b(?:menu|breakfast|lunch|snacks?|dinner)\b/.test(t)) return { intent: 'unsupported' };
 
   const command = detectCommand(raw, t, slots);
   if (command) {

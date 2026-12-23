@@ -1,4 +1,6 @@
 import type { AiActionName } from '@iitj1/types';
+import { createCalendarEventAction, removeCalendarEventAction, updateCalendarEventAction } from './calendar';
+import { updateErickshawFareAction } from './erickshaw';
 import { createHolidayAction, removeHolidayAction, updateHolidayAction } from './holidays';
 import { createMessPricingAction, deactivateMessPricingAction, temporaryMessUpdateAction, updateMessPricingAction } from './mess';
 import { createNotice, deleteNotice, updateNotice } from './notices';
@@ -20,6 +22,10 @@ export const ACTIONS: Record<AiActionName, ActionDefinition> = {
   update_holiday: updateHolidayAction,
   remove_holiday: removeHolidayAction,
   temporary_mess_update: temporaryMessUpdateAction,
+  create_calendar_event: createCalendarEventAction,
+  update_calendar_event: updateCalendarEventAction,
+  remove_calendar_event: removeCalendarEventAction,
+  update_erickshaw_fare: updateErickshawFareAction,
 };
 
 

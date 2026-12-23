@@ -22,7 +22,9 @@ if (!isPostHogConfigured) {
 
 export const posthog = new PostHog(projectToken || 'placeholder_key', {
   host,
-  disabled: !isPostHogConfigured,
+  // Off in development builds: when the phone can't reach PostHog (offline, DNS, ad-blocking Wi-Fi) the SDK logs
+  // "Error while flushing PostHog / network error" via console.error, which shows as a red error screen in dev.
+  disabled: !isPostHogConfigured || __DEV__,
   captureAppLifecycleEvents: true,
   flushAt: 20,
   flushInterval: 10000,

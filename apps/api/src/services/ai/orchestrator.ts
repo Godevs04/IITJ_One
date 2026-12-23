@@ -59,8 +59,8 @@ const RECENT_FOR_INTERPRETER = 6;
 const PREVIEW_TTL_MS = 30 * 60_000;
 
 export const HELP_TEXT =
-  'I can post, edit or delete notices; change or schedule mess prices; create temporary meal updates for substitutions, unavailable dishes, special menus and timings; post or edit transport alerts; cancel a bus trip; and add, change or remove holidays. ' +
-  'You can also ask things like “What buses run tomorrow?” or “What is the current Pay & Use price?” For laundry, Wi-Fi, health-center or directory changes, use the corresponding admin page.';
+  'I can post, edit or delete notices; change or schedule mess prices; create temporary meal updates for substitutions, unavailable dishes, special menus and timings; post or edit transport alerts; cancel a bus trip; add, change or remove holidays; add, move or remove academic calendar events; and change e-rickshaw fares. ' +
+  'You can also ask things like “What buses run tomorrow?”, “What’s for dinner today?”, “Which doctors are at the PHC today?”, “When are the end-semester exams?” or “What are the e-rickshaw fares?” For laundry, Wi-Fi, health-center or directory changes, use the corresponding admin page.';
 
 // ─── Views ──────────────────────────────────────────────────────────────────────
 
@@ -109,6 +109,7 @@ export async function listHistory(campusId: string, limit = 20): Promise<AiHisto
     status: c.status,
     adminId: c.adminId,
     auditId: c.auditId,
+    originalPrompt: c.originalPrompt.slice(0, 300),
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
   }));

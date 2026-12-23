@@ -62,7 +62,7 @@ export function MessChargesSheet({ visible, onClose }: { visible: boolean; onClo
       onRequestClose={() => onClose()}
       statusBarTranslucent
     >
-      <View style={styles.modalOverlay}>
+      <View style={[styles.modalOverlay, { backgroundColor: theme.scrim }]}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={() => onClose()}
@@ -180,7 +180,6 @@ export function MessChargesSheet({ visible, onClose }: { visible: boolean; onClo
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: AppSpacing.md,

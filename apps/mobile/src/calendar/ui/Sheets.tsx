@@ -27,7 +27,7 @@ function BottomSheet({
   useModalOverlayLock(visible);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
+      <Pressable style={[styles.backdrop, { backgroundColor: theme.scrim }]} onPress={onClose} accessibilityLabel="Close" />
       <View style={[styles.sheet, { backgroundColor: theme.surface, paddingBottom: Math.max(insets.bottom, AppSpacing.lg) }]}>
         <View style={[styles.grabber, { backgroundColor: theme.border }]} />
         <View style={styles.sheetHeader}>
@@ -373,7 +373,6 @@ export function CalendarSettingsSheet({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
   },
   sheet: {
     borderTopLeftRadius: AppRadius.xl,
