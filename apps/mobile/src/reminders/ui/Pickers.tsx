@@ -32,7 +32,7 @@ function PickerSheet({
   const theme = useThemeColors();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, { backgroundColor: theme.scrim }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
         <View style={[styles.sheet, { backgroundColor: theme.surfaceRaised, borderColor: theme.border }]}>
           <Text style={[styles.sheetTitle, { color: theme.text }]} accessibilityRole="header">
@@ -322,7 +322,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     padding: spacing.screenMargin,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
   },
   sheet: {
     alignSelf: 'center',

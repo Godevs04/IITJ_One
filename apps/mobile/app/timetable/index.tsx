@@ -17,6 +17,7 @@ import {
 } from '@/timetable/timelineLogic';
 import { getClassesForDay } from '@/utils/timetable';
 import { parseTimeToMinutes } from '@/utils/date';
+import { EmptyState } from '@/components/EmptyState';
 import { useThemeColors } from '@/theme/ThemeProvider';
 import { AppRadius, AppTypography, spacing } from '@/theme/tokens';
 
@@ -203,7 +204,16 @@ export default function TimetableScreen() {
       ) : null}
 
       {loaded && layout.length === 0 ? (
-        <Text style={[styles.empty, { color: theme.textMuted }]}>No classes this day. Tap Add New to build your schedule.</Text>
+        <View style={[styles.empty, { borderBottomColor: theme.border }]}>
+          <EmptyState
+            compact
+            icon="school-outline"
+            title="No classes on this day"
+            message="Add your classes once and they show up here and on Home every week."
+            actionLabel="Add a class"
+            onAction={() => router.push({ pathname: '/timetable/add', params: { day: chip.dayShort } })}
+          />
+        </View>
       ) : null}
 
       <ScrollView ref={scroller} contentContainerStyle={{ padding: spacing.screenMargin, paddingBottom: insets.bottom + spacing.xl }}>
@@ -358,7 +368,7 @@ const styles = StyleSheet.create({
   hourLine: { flex: 1, height: StyleSheet.hairlineWidth },
   blocksArea: { position: 'absolute', top: 10, bottom: 0, left: LABEL_WIDTH, right: 0 },
   nowLine: { position: 'absolute', left: 0, right: 0, height: 2, zIndex: 2 },
-  empty: { ...AppTypography.body, paddingHorizontal: spacing.screenMargin, paddingTop: spacing.md },
+  empty: { borderBottomWidth: StyleSheet.hairlineWidth },
   block: {
     flex: 1,
     borderRadius: AppRadius.md,

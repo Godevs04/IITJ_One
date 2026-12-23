@@ -86,7 +86,7 @@ export default function AddQrModal() {
   );
 
   return (
-    <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={[styles.overlay, { backgroundColor: theme.scrim }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Stack.Screen options={{ presentation: 'transparentModal', headerShown: false, animation: 'fade' }} />
       <Pressable style={StyleSheet.absoluteFill} onPress={goBack} accessibilityLabel="Close" />
       <View style={[styles.card, { backgroundColor: theme.surfaceRaised, borderColor: theme.border }]}>
@@ -147,7 +147,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     padding: spacing.screenMargin,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
   },
   card: {
     alignSelf: 'center',

@@ -4,7 +4,7 @@ import { WebView } from 'react-native-webview';
 import { Icon } from '@/components/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemeColors } from '@/theme/ThemeProvider';
-import { AppSpacing, AppTypography, BlueMatcha } from '@/theme/tokens';
+import { AppSpacing, AppTypography, BlueMatcha, RedesignColors } from '@/theme/tokens';
 import type { TripWithStatus } from '../models/BusTypes';
 import { BUS_STOPS, getNormalizedStopName, openStopInMaps } from '../utils/coordinates';
 import { useLiveTracking } from '../state/LiveTrackingProvider';
@@ -32,8 +32,8 @@ interface BusMarkerPayload {
 const M = {
   deepOcean: BlueMatcha.deepOcean,
   white: BlueMatcha.white,
-  border: '#DEE1E5',
-  textMuted: '#5E6F7E',
+  border: RedesignColors.border,
+  textMuted: RedesignColors.textMuted,
   // A bus with a reported position is Matcha Green; one placed from the timetable is Airy Blue.
   live: BlueMatcha.matchaGreen,
   estimated: BlueMatcha.airyBlue,

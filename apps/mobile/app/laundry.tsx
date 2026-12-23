@@ -281,10 +281,10 @@ export default function LaundryScreen() {
             />
             <Text style={[styles.statusText, { color: theme.text }]}>
               {prefs.notificationPermissionStatus === 'granted'
-                ? 'Notifications enabled'
+                ? 'Notifications are on'
                 : prefs.notificationPermissionStatus === 'denied'
-                  ? 'Notifications denied'
-                  : 'Notifications not yet requested'}
+                  ? 'Notifications are turned off'
+                  : 'Notifications not set up yet'}
             </Text>
           </View>
           {prefs.notificationPermissionStatus === 'denied' ? (

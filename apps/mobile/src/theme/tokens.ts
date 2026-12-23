@@ -340,6 +340,8 @@ export interface ThemeColors {
   highlight: string;
   /** Text/icon colour on a `highlight` fill. */
   onHighlight: string;
+  /** Dimmed backdrop behind modals and bottom sheets. */
+  scrim: string;
 }
 
 export function getThemeColors(scheme: ColorScheme): ThemeColors {
@@ -396,6 +398,7 @@ export function getThemeColors(scheme: ColorScheme): ThemeColors {
       countdownUrgent: '#FFB4AB',
       highlight: B.matchaGreen,
       onHighlight: B.deepOcean,
+      scrim: 'rgba(0, 0, 0, 0.6)',
     };
   }
 
@@ -448,5 +451,6 @@ export function getThemeColors(scheme: ColorScheme): ThemeColors {
     countdownUrgent: '#C2410C',
     highlight: B.matchaGreen,
     onHighlight: B.deepOcean,
+    scrim: 'rgba(0, 0, 0, 0.45)',
   };
 }

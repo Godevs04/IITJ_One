@@ -29,8 +29,8 @@ interface ScheduleItem {
 }
 
 /**
- * Home's first card (Screen 01 §4): today's date with the day's reminder summary on the left, and today's
- * schedule — timetable classes and reminders together, in time order — on the right, with "+" to add one.
+ * Home's first card: today's date and reminder summary with "+" to add one, then today's schedule —
+ * timetable classes and reminders together, in time order. The next item ahead carries the Matcha accent.
  */
 export function ReminderScheduleCard({ now }: { now: Date }) {
   const theme = useThemeColors();
@@ -86,150 +86,182 @@ export function ReminderScheduleCard({ now }: { now: Date }) {
 
   const { date, weekday } = formatHomeDate(now);
   const summary = ready ? todaySummary(today) : ' ';
+  // The first item still ahead is the one to notice; it gets the Matcha "now" accent.
+  const nextKey = ahead[0]?.key;
 
   return (
     <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-      <Pressable
-        onPress={() => router.push('/reminders')}
-        accessibilityRole="button"
-        accessibilityLabel={`${date}, ${weekday}. ${summary}. Open reminders`}
-        style={({ pressed }) => [styles.dateBlock, { borderColor: theme.border }, pressed && styles.pressed]}
-      >
-        <View style={styles.dateText}>
-          <Text style={[styles.date, { color: theme.text }]}>{date},</Text>
-          <Text style={[styles.weekday, { color: theme.text }]}>{weekday}</Text>
-        </View>
-        <View
-          style={[
-            styles.summary,
-            { backgroundColor: today.length > 0 ? theme.highlight : theme.surfaceMuted },
-          ]}
+      <View style={styles.header}>
+        <Pressable
+          onPress={() => router.push('/reminders')}
+          accessibilityRole="button"
+          accessibilityLabel={`Today, ${weekday} ${date}. ${summary}. Open reminders`}
+          style={({ pressed }) => [styles.headerMain, pressed && styles.pressed]}
         >
-          <Text
-            style={[styles.summaryText, { color: today.length > 0 ? theme.onHighlight : theme.textMuted }]}
-            numberOfLines={2}
-          >
-            {summary}
+          <View style={[styles.dateTile, { backgroundColor: theme.highlight }]}>
+            <Text style={[styles.dateWeekday, { color: theme.onHighlight }]}>{weekday.slice(0, 3)}</Text>
+            <Text style={[styles.dateDay, { color: theme.onHighlight }]}>{now.getDate()}</Text>
+          </View>
+          <View style={styles.headerText}>
+            <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
+              Today
+            </Text>
+            <Text style={[styles.subtitle, { color: theme.textMuted }]} numberOfLines={1}>
+              {today.length > 0 ? `${weekday}, ${date} · ${summary}` : `${weekday}, ${date}`}
+            </Text>
+          </View>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push('/reminders/new')}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Add a reminder"
+          style={({ pressed }) => [styles.add, { backgroundColor: theme.primary }, pressed && styles.pressed]}
+        >
+          <MaterialIcons name="add" size={24} color={theme.onPrimary} />
+        </Pressable>
+      </View>
+
+      {shown.length === 0 ? (
+        <View style={[styles.emptyRow, { backgroundColor: theme.surfaceMuted }]}>
+          <MaterialIcons name="event-available" size={20} color={theme.iconMuted} />
+          <Text style={[styles.empty, { color: theme.textMuted }]}>
+            Nothing scheduled. Tap + to add a reminder or a class.
           </Text>
         </View>
-      </Pressable>
-
-      <View style={styles.schedule}>
+      ) : (
         <View style={styles.items}>
-          {shown.length === 0 ? (
-            <Text style={[styles.empty, { color: theme.textMuted }]}>Nothing scheduled today.</Text>
-          ) : (
-            shown.map((item, i) => (
-              <Pressable
-                key={item.key}
-                onPress={() => router.push(item.route)}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.title}, ${item.time}`}
-                style={({ pressed }) => [
-                  styles.item,
-                  i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
-                  pressed && styles.pressed,
-                ]}
-              >
+          {shown.map((item) => (
+            <Pressable
+              key={item.key}
+              onPress={() => router.push(item.route)}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.title}, ${item.time}`}
+              style={({ pressed }) => [styles.item, { backgroundColor: theme.surfaceMuted }, pressed && styles.pressed]}
+            >
+              <View
+                style={[styles.itemBar, { backgroundColor: item.key === nextKey ? theme.highlight : theme.border }]}
+              />
+              <View style={styles.itemText}>
                 <Text style={[styles.itemTitle, { color: theme.text }]} numberOfLines={1}>
                   {item.title}
                 </Text>
                 <Text style={[styles.itemTime, { color: theme.textMuted }]} numberOfLines={1}>
                   {item.time}
                 </Text>
-              </Pressable>
-            ))
-          )}
+              </View>
+              <MaterialIcons
+                name={item.route === '/timetable' ? 'school' : 'notifications-none'}
+                size={18}
+                color={theme.iconMuted}
+              />
+            </Pressable>
+          ))}
           {hiddenCount > 0 ? (
             <Text style={[styles.more, { color: theme.textMuted }]}>+{hiddenCount} more today</Text>
           ) : null}
         </View>
-        <Pressable
-          onPress={() => router.push('/reminders/new')}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Add a reminder"
-          style={({ pressed }) => [styles.add, { borderColor: theme.text }, pressed && styles.pressed]}
-        >
-          <MaterialIcons name="add" size={24} color={theme.text} />
-        </Pressable>
-      </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    flexDirection: 'row',
     borderRadius: AppRadius.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: spacing.sm,
-    gap: spacing.sm,
+    padding: spacing.md,
+    gap: spacing.md,
   },
-  dateBlock: {
-    width: '40%',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: AppRadius.md,
-    overflow: 'hidden',
-    justifyContent: 'space-between',
-  },
-  dateText: {
-    padding: spacing.sm,
-  },
-  date: {
-    ...AppTypography.h2,
-  },
-  weekday: {
-    ...AppTypography.body,
-  },
-  summary: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
-    minHeight: 40,
-    justifyContent: 'center',
-  },
-  summaryText: {
-    ...AppTypography.bodySmall,
-    fontWeight: '600',
-  },
-  schedule: {
-    flex: 1,
+  header: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     gap: spacing.sm,
   },
-  items: {
+  headerMain: {
     flex: 1,
     minWidth: 0,
-    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  dateTile: {
+    width: 52,
+    height: 56,
+    borderRadius: AppRadius.md,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  item: {
-    paddingVertical: spacing.sm,
-  },
-  itemTitle: {
-    ...AppTypography.bodySmall,
+  dateWeekday: {
+    ...AppTypography.small,
     fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    letterSpacing: 0.8,
+  },
+  dateDay: {
+    ...AppTypography.h2,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  headerText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  title: {
+    ...AppTypography.h2,
+  },
+  subtitle: {
+    ...AppTypography.bodySmall,
+  },
+  add: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderRadius: AppRadius.md,
+    padding: spacing.md,
+  },
+  empty: {
+    ...AppTypography.bodySmall,
+    flex: 1,
+  },
+  items: {
+    gap: spacing.sm,
+  },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    borderRadius: AppRadius.md,
+    paddingVertical: spacing.sm,
+    paddingRight: spacing.md,
+    paddingLeft: spacing.sm,
+    minHeight: 56,
+  },
+  itemBar: {
+    width: 4,
+    alignSelf: 'stretch',
+    borderRadius: 2,
+  },
+  itemText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  itemTitle: {
+    ...AppTypography.bodyHeader,
   },
   itemTime: {
     ...AppTypography.bodySmall,
   },
-  empty: {
-    ...AppTypography.bodySmall,
-  },
   more: {
     ...AppTypography.small,
-    paddingTop: spacing.xs,
-  },
-  add: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingLeft: spacing.xs,
   },
   pressed: {
     opacity: 0.7,

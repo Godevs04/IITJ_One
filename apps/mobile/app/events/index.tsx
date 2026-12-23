@@ -8,6 +8,7 @@ import { orderClubs, searchClubs, sortByEventDate, type ClubItem } from '@/event
 import { useFollowedClubs } from '@/events/eventsStore';
 import { useEvents } from '@/events/useEvents';
 import { ClubFollowButton, ClubLogo, EventCard } from '@/events/ui/EventCard';
+import { EmptyState } from '@/components/EmptyState';
 import { useThemeColors } from '@/theme/ThemeProvider';
 import { AppRadius, AppTypography, spacing } from '@/theme/tokens';
 
@@ -84,9 +85,13 @@ export default function EventsClubsScreen() {
     </View>
   );
 
-  const empty = (text: string) =>
+  const empty = (icon: 'calendar-outline' | 'people-outline', title: string, message?: string) =>
     // Spinner only while a sync is actually running; a device that has never synced shows the empty message.
-    loaded || !syncing ? <Text style={[styles.empty, { color: theme.textMuted }]}>{text}</Text> : <ActivityIndicator style={styles.empty} color={theme.linkText} />;
+    loaded || !syncing ? (
+      <EmptyState icon={icon} title={title} message={message} />
+    ) : (
+      <ActivityIndicator style={styles.empty} color={theme.linkText} />
+    );
 
   const common = {
     contentContainerStyle: { padding: spacing.screenMargin, paddingBottom: insets.bottom + spacing.xl, gap: spacing.md },
@@ -120,7 +125,7 @@ export default function EventsClubsScreen() {
           data={feed}
           keyExtractor={(e) => e.id}
           renderItem={({ item }) => <EventCard event={item} now={now} />}
-          ListEmptyComponent={empty('No events available right now.')}
+          ListEmptyComponent={empty('calendar-outline', 'No events right now', 'Fests, talks and club events appear here as soon as they are announced. Pull down to check again.')}
         />
       ) : (
         <FlatList
@@ -142,7 +147,11 @@ export default function EventsClubsScreen() {
               }
             />
           )}
-          ListEmptyComponent={empty(query.trim() ? 'No clubs found.' : 'No clubs available.')}
+          ListEmptyComponent={
+            query.trim()
+              ? empty('people-outline', 'No clubs match your search', 'Try a shorter name or a different word.')
+              : empty('people-outline', 'No clubs listed yet', 'Clubs appear here once they are added. Pull down to check again.')
+          }
         />
       )}
     </View>

@@ -4,6 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { DEFAULT_HEALTH_CENTER_DOC } from '@iitj1/types';
+import { EmptyState } from '@/components/EmptyState';
 import { ScreenShell } from '@/components/ScreenShell';
 import { useCampusModule } from '@/hooks/useCampusModule';
 import { useCampusSync } from '@/hooks/useCampusSync';
@@ -109,6 +110,9 @@ export default function PhcScreen() {
     ),
   );
 
+  // First callable contact (reception leads the ordered list) — offered when no roster is published.
+  const reception = contacts.find((c) => dialableNumber(c.phone) != null);
+
   const lastSynced = synced?.lastSyncedAt ? new Date(synced.lastSyncedAt) : null;
   const staleNote = !synced
     ? 'Showing saved contacts. Pull down to load the latest duty roster.'
@@ -180,7 +184,16 @@ export default function PhcScreen() {
             <Text style={[styles.note, { color: theme.textMuted }]}>Scheduled duty — not a confirmation that a doctor is present.</Text>
           </View>
         ) : (
-          <Text style={[styles.empty, { color: theme.textMuted }]}>Duty schedule not available.</Text>
+          <View style={[styles.emptyCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <EmptyState
+              compact
+              icon="medkit-outline"
+              title={`No ${shift} duty roster published`}
+              message="The health centre is open 24×7. Call reception to find out which doctor is in."
+              actionLabel={reception ? 'Call PHC Reception' : undefined}
+              onAction={reception ? () => void openDialer(reception.phone, reception.label) : undefined}
+            />
+          </View>
         )}
       </View>
 
@@ -199,7 +212,10 @@ export default function PhcScreen() {
             ))}
           </View>
         ) : (
-          <Text style={[styles.empty, { color: theme.textMuted }]}>No special visits scheduled.</Text>
+          <View style={[styles.quietRow, { backgroundColor: theme.surfaceMuted }]}>
+            <MaterialIcons name="event-busy" size={20} color={theme.iconMuted} />
+            <Text style={[styles.quietText, { color: theme.textMuted }]}>No visiting specialists scheduled.</Text>
+          </View>
         )}
       </View>
 
@@ -305,9 +321,20 @@ const styles = StyleSheet.create({
   note: {
     ...AppTypography.bodySmall,
   },
-  empty: {
-    ...AppTypography.body,
-    paddingVertical: spacing.sm,
+  emptyCard: {
+    borderRadius: AppRadius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  quietRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderRadius: AppRadius.md,
+    padding: spacing.md,
+  },
+  quietText: {
+    ...AppTypography.bodySmall,
+    flex: 1,
   },
   moreLink: {
     minHeight: 44,

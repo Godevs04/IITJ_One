@@ -17,8 +17,8 @@ import { AppRadius, AppTypography, spacing } from '@/theme/tokens';
 type IconName = keyof typeof MaterialIcons.glyphMap;
 
 /**
- * Home "Services" (Screen 01 §7): the user's pinned services in a two-column grid. Each card opens its
- * service; its ⋯ menu removes it from Home or opens the customise screen.
+ * Home "Services": the user's pinned services, four across. A tap opens the service; a long press offers
+ * Remove from Home / Rearrange, and "Edit" in the header opens the customise screen.
  */
 export function ServicesSection({ onOpen }: { onOpen?: (service: HomeService) => void }) {
   const theme = useThemeColors();
@@ -47,16 +47,27 @@ export function ServicesSection({ onOpen }: { onOpen?: (service: HomeService) =>
         <Text style={[styles.heading, { color: theme.text }]} accessibilityRole="header">
           Services
         </Text>
-        <Pressable
-          onPress={() => router.push('/quick-links')}
-          hitSlop={8}
-          accessibilityRole="link"
-          accessibilityLabel="More services"
-          style={({ pressed }) => [styles.moreLink, pressed && styles.pressed]}
-        >
-          <Text style={[styles.moreText, { color: theme.linkText }]}>More</Text>
-          <MaterialIcons name="arrow-forward" size={16} color={theme.linkText} />
-        </Pressable>
+        <View style={styles.links}>
+          <Pressable
+            onPress={() => router.push('/customize-home')}
+            hitSlop={8}
+            accessibilityRole="link"
+            accessibilityLabel="Edit the services shown on Home"
+            style={({ pressed }) => [styles.moreLink, pressed && styles.pressed]}
+          >
+            <Text style={[styles.moreText, { color: theme.textMuted }]}>Edit</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/quick-links')}
+            hitSlop={8}
+            accessibilityRole="link"
+            accessibilityLabel="More services"
+            style={({ pressed }) => [styles.moreLink, pressed && styles.pressed]}
+          >
+            <Text style={[styles.moreText, { color: theme.linkText }]}>More</Text>
+            <MaterialIcons name="arrow-forward" size={16} color={theme.linkText} />
+          </Pressable>
+        </View>
       </View>
 
       {services.length === 0 ? (
@@ -70,35 +81,24 @@ export function ServicesSection({ onOpen }: { onOpen?: (service: HomeService) =>
           </Text>
         </Pressable>
       ) : (
-        <View style={styles.grid}>
+        <View style={[styles.grid, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           {services.map((service) => (
-            <View key={service.key} style={styles.cell}>
-              <Pressable
-                onPress={() => open(service)}
-                accessibilityRole="button"
-                accessibilityLabel={service.label}
-                style={({ pressed }) => [
-                  styles.card,
-                  { backgroundColor: theme.surface, borderColor: theme.border },
-                  pressed && styles.pressed,
-                ]}
-              >
+            <Pressable
+              key={service.key}
+              onPress={() => open(service)}
+              onLongPress={() => setMenuFor(service)}
+              accessibilityRole="button"
+              accessibilityLabel={service.label}
+              accessibilityHint="Long press for options"
+              style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
+            >
+              <View style={[styles.iconChip, { backgroundColor: theme.primaryTint }]}>
                 <Icon name={service.icon} size={24} color={theme.text} />
-                <Text style={[styles.cardTitle, { color: theme.text }]} numberOfLines={2}>
-                  {service.label}
-                </Text>
-              </Pressable>
-              {/* A sibling of the card, not a child: a button inside a button is invalid on web. */}
-              <Pressable
-                onPress={() => setMenuFor(service)}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel={`Options for ${service.label}`}
-                style={styles.menuButton}
-              >
-                <MaterialIcons name="more-horiz" size={22} color={theme.iconMuted} />
-              </Pressable>
-            </View>
+              </View>
+              <Text style={[styles.cardTitle, { color: theme.text }]} numberOfLines={2}>
+                {service.label}
+              </Text>
+            </Pressable>
           ))}
         </View>
       )}
@@ -145,48 +145,50 @@ const styles = StyleSheet.create({
     minHeight: 32,
   },
   heading: {
-    ...AppTypography.sectionLabel,
-    fontSize: 16,
-    lineHeight: 24,
+    ...AppTypography.h2,
+  },
+  links: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
   },
   moreLink: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
+    minHeight: 32,
   },
   moreText: {
     ...AppTypography.bodySmall,
     fontWeight: '600',
   },
+  // Four across, like an app drawer: every pinned service is one glance and one tap away.
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
+    borderRadius: AppRadius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.xs,
   },
   cell: {
-    // Two columns with one 8 gutter between them.
-    width: '48.8%',
-    flexGrow: 1,
-  },
-  card: {
-    minHeight: 96,
-    borderRadius: AppRadius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: spacing.md,
-    justifyContent: 'space-between',
+    width: '25%',
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.xs,
     gap: spacing.sm,
   },
-  menuButton: {
-    position: 'absolute',
-    top: spacing.sm,
-    right: spacing.sm,
-    width: 40,
-    height: 40,
+  iconChip: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardTitle: {
-    ...AppTypography.bodyHeader,
+    ...AppTypography.small,
+    fontWeight: '600',
+    textAlign: 'center',
   },
   empty: {
     borderWidth: 1,

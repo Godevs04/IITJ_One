@@ -39,10 +39,10 @@ export function MessQrCard() {
       >
         <View style={styles.text}>
           <Text style={[styles.title, { color: theme.text }]}>My QR</Text>
-          <Text style={[styles.subtitle, { color: theme.textMuted }]}>Redeem / Add</Text>
+          <Text style={[styles.subtitle, { color: theme.textMuted }]}>Show or add your mess QR</Text>
         </View>
         <View style={[styles.iconBox, { backgroundColor: theme.primaryTint, borderColor: theme.border }]}>
-          <MaterialIcons name="qr-code-scanner" size={32} color={theme.linkText} />
+          <MaterialIcons name="qr-code-scanner" size={26} color={theme.linkText} />
           <View style={[styles.addBadge, { backgroundColor: theme.highlight, borderColor: theme.surface }]}>
             <MaterialIcons name="add" size={14} color={theme.onHighlight} />
           </View>
@@ -98,11 +98,11 @@ const styles = StyleSheet.create({
     ...AppTypography.h2,
   },
   subtitle: {
-    ...AppTypography.body,
+    ...AppTypography.bodySmall,
   },
   iconBox: {
-    width: 64,
-    height: 64,
+    width: 48,
+    height: 48,
     borderRadius: AppRadius.md,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',

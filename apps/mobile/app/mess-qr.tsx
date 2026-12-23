@@ -15,7 +15,7 @@ import { messQrStore, MessQrStorageError, type MessQR } from '@/services/qrStora
 import { useQrAutoBrightnessPreference, useQrBrightness } from '@/services/qrBrightness';
 import { Analytics, AppEvents, FirebaseCrashlytics } from '@/services/firebase';
 import { useThemeColors } from '@/theme/ThemeProvider';
-import { AppRadius, AppSpacing, AppTypography, BlueMatcha, RedesignColors } from '@/theme/tokens';
+import { AppColors, AppRadius, AppSpacing, AppTypography, BlueMatcha, RedesignColors } from '@/theme/tokens';
 import { usePostHog } from 'posthog-react-native';
 
 type Mode = 'empty' | 'cropping' | 'viewing';
@@ -404,6 +404,6 @@ const styles = StyleSheet.create({
     color: QR_INK,
   },
   deleteText: {
-    color: '#B23A34',
+    color: AppColors.nonVegRed,
   },
 });

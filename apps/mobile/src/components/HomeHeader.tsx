@@ -7,6 +7,14 @@ import { getUnreadCount } from '@/services/firebase';
 import { useThemeColors } from '@/theme/ThemeProvider';
 import { AppTypography, spacing } from '@/theme/tokens';
 
+/** "Good morning" until noon, "Good afternoon" until 5 PM, then "Good evening". */
+export function greetingFor(date: Date): string {
+  const hour = date.getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 /**
  * Home header (Screen 01 §3): who is using the app on the left, the notification bell on the right.
  * IITJ One has no student accounts yet, so the user is "Guest"; that side opens More (settings, tools).
@@ -15,10 +23,12 @@ import { AppTypography, spacing } from '@/theme/tokens';
 export function HomeHeader() {
   const theme = useThemeColors();
   const [unread, setUnread] = useState(0);
+  const [greeting, setGreeting] = useState(() => greetingFor(new Date()));
 
   useFocusEffect(
     useCallback(() => {
       setUnread(getUnreadCount());
+      setGreeting(greetingFor(new Date()));
     }, []),
   );
 
@@ -35,9 +45,12 @@ export function HomeHeader() {
           <View style={[styles.circle, { borderColor: theme.headerTint }]}>
             <MaterialIcons name="person-outline" size={24} color={theme.headerTint} />
           </View>
-          <Text style={[styles.name, { color: theme.headerTint }]} accessibilityRole="header">
-            Guest
-          </Text>
+          <View>
+            <Text style={[styles.greeting, { color: theme.textMuted }]}>{greeting}</Text>
+            <Text style={[styles.name, { color: theme.headerTint }]} accessibilityRole="header">
+              Guest
+            </Text>
+          </View>
         </Pressable>
 
         <Pressable
@@ -78,8 +91,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  greeting: {
+    ...AppTypography.small,
+    fontWeight: '600',
+  },
   name: {
-    ...AppTypography.display,
+    ...AppTypography.h1,
   },
   dot: {
     position: 'absolute',

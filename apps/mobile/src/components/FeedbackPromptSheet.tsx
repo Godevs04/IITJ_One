@@ -141,7 +141,7 @@ export function FeedbackPromptSheet() {
   return (
     <Modal visible transparent animationType="none" onRequestClose={() => handleDismiss('close')}>
       <View style={styles.overlay}>
-        <Animated.View style={[styles.backdrop, backdropStyle]}>
+        <Animated.View style={[styles.backdrop, { backgroundColor: theme.scrim }, backdropStyle]}>
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={() => handleDismiss('outside_tap')}
@@ -205,7 +205,6 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0,0,0,0.5)',
   },
   sheet: {
     borderTopLeftRadius: AppRadius.lg,

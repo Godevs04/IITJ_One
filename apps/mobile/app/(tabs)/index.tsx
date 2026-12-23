@@ -5,6 +5,7 @@ import { HomeHeader } from '@/components/HomeHeader';
 import { Icon } from '@/components/Icon';
 import { MessQrCard } from '@/components/MessQrCard';
 import { MessMenuWidget } from '@/home/widgets/MessMenuWidget';
+import { NextBusCard } from '@/home/widgets/NextBusCard';
 import { ReminderScheduleCard } from '@/home/widgets/ReminderScheduleCard';
 import { ServicesSection } from '@/home/widgets/ServicesSection';
 import { ScreenShell } from '@/components/ScreenShell';
@@ -92,7 +93,7 @@ function NoticeRow({
 }
 
 /**
- * Screen 01 — Home Dashboard. Top to bottom, as in the wireframe: header, reminders + today's schedule,
+ * Screen 01 — Home Dashboard. Top to bottom: header, reminders + today's schedule, the next bus each way,
  * Mess Menu, My QR, Services. Admin-placed campaigns and important notices follow when there are any.
  */
 export default function HomeScreen() {
@@ -151,6 +152,7 @@ export default function HomeScreen() {
       <HomeHeader />
       <ScreenShell onRefresh={onRefresh} refreshing={syncing} error={syncError}>
         <ReminderScheduleCard now={now} />
+        <NextBusCard now={now} />
         <MessMenuWidget now={now} />
         <MessQrCard />
         <ServicesSection onOpen={(service) => posthog.capture('quick_link_tapped', { link_title: service.label })} />

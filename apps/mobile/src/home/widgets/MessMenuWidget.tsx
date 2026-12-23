@@ -102,6 +102,7 @@ export function MessMenuWidget({ now }: { now: Date }) {
                     },
                   ]}
                 >
+                  {isNow ? <View style={[styles.nowDot, { backgroundColor: theme.highlight }]} /> : null}
                   <Text
                     numberOfLines={1}
                     style={[
@@ -111,26 +112,19 @@ export function MessMenuWidget({ now }: { now: Date }) {
                   >
                     {MEAL_LABELS[meal]}
                   </Text>
-                  {isNow ? (
-                    <View style={[styles.nowBadge, { backgroundColor: theme.highlight }]}>
-                      <Text style={[styles.nowText, { color: theme.onHighlight }]}>NOW</Text>
-                    </View>
-                  ) : null}
                 </Pressable>
               );
             })}
           </View>
 
-          <View
-            style={[
-              styles.panel,
-              {
-                borderColor: status?.state === 'open' ? theme.primary : theme.border,
-                borderWidth: status?.state === 'open' ? 2 : StyleSheet.hairlineWidth,
-              },
-            ]}
-          >
+          <View style={styles.panel}>
             <View style={styles.panelTop}>
+              <View style={styles.footerItem}>
+                <MaterialIcons name="schedule" size={16} color={theme.textMuted} />
+                <Text style={[styles.footerText, { color: theme.textMuted }]} numberOfLines={1}>
+                  {windows[selected].timeLabel}
+                </Text>
+              </View>
               <DietPreferenceSelect value={pref} onChange={setPref} />
             </View>
             <Pressable
@@ -159,13 +153,8 @@ export function MessMenuWidget({ now }: { now: Date }) {
               ) : null}
             </View>
             <View style={[styles.panelFooter, { borderTopColor: theme.border }]}>
-              <View style={styles.footerItem}>
-                <MaterialIcons name="schedule" size={14} color={theme.textMuted} />
-                <Text style={[styles.footerText, { color: theme.textMuted }]} numberOfLines={1}>
-                  {windows[selected].timeLabel}
-                </Text>
-              </View>
-              <MaterialIcons name="open-in-new" size={18} color={theme.text} />
+              <Text style={[styles.more, { color: theme.linkText }]}>See the full menu</Text>
+              <MaterialIcons name="arrow-forward" size={16} color={theme.linkText} />
             </View>
             </Pressable>
           </View>
@@ -177,42 +166,34 @@ export function MessMenuWidget({ now }: { now: Date }) {
 
 const styles = StyleSheet.create({
   body: {
-    flexDirection: 'row',
-    gap: AppSpacing.sm,
+    gap: AppSpacing.md,
   },
   tabs: {
-    width: 104,
-    gap: AppSpacing.sm,
+    flexDirection: 'row',
+    gap: AppSpacing.xs,
   },
   tab: {
+    flex: 1,
     minHeight: 44,
-    borderRadius: AppRadius.md,
+    borderRadius: AppRadius.full,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: AppSpacing.sm,
-    paddingVertical: AppSpacing.xs,
+    paddingHorizontal: AppSpacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: 4,
   },
   tabText: {
     ...AppTypography.bodySmall,
     fontSize: 13,
   },
-  nowBadge: {
-    alignSelf: 'flex-start',
-    borderRadius: AppRadius.sm,
-    paddingHorizontal: 6,
-    marginTop: 2,
-  },
-  nowText: {
-    ...AppTypography.small,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+  nowDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   panel: {
-    flex: 1,
-    borderRadius: AppRadius.md,
-    padding: AppSpacing.sm + 4,
-    justifyContent: 'space-between',
-    gap: AppSpacing.sm,
+    gap: AppSpacing.md,
   },
   dishes: {
     gap: 6,
@@ -229,8 +210,6 @@ const styles = StyleSheet.create({
   },
   dishText: {
     ...AppTypography.bodySmall,
-    fontSize: 13,
-    lineHeight: 18,
     flex: 1,
   },
   more: {
@@ -238,12 +217,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   panelTop: {
-    alignItems: 'flex-end',
-  },
-  panelLink: {
-    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: AppSpacing.sm,
+  },
+  panelLink: {
+    gap: AppSpacing.md,
   },
   panelFooter: {
     borderTopWidth: StyleSheet.hairlineWidth,
