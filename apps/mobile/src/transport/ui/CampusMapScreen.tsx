@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, useThemeColors } from '@/theme/ThemeProvider';
-import { AppSpacing, AppTypography } from '@/theme/tokens';
+import { AppSpacing, AppTypography, BlueMatcha, RedesignColors } from '@/theme/tokens';
 import type { TripWithStatus } from '../models/BusTypes';
 import { BUS_STOPS, getNormalizedStopName, openStopInMaps } from '../utils/coordinates';
 import { useLiveTracking } from '../state/LiveTrackingProvider';
@@ -25,11 +25,28 @@ interface BusMarkerPayload {
   status: string;
 }
 
+/**
+ * Colours for the map's own overlays (markers, labels, popups), from the Blue Matcha palette. The base map tiles
+ * keep their provider styling; only these overlays are themed.
+ */
+const M = {
+  deepOcean: BlueMatcha.deepOcean,
+  white: BlueMatcha.white,
+  border: RedesignColors.border,
+  textMuted: RedesignColors.textMuted,
+  // A bus with a reported position is Matcha Green; one placed from the timetable is Airy Blue.
+  live: BlueMatcha.matchaGreen,
+  estimated: BlueMatcha.airyBlue,
+  livePulse: 'rgba(199,223,163,0.7)',
+  livePulseFade: 'rgba(199,223,163,0)',
+  font: '"Helvetica Neue", Helvetica, Arial, sans-serif',
+};
+
 export function CampusMapScreen({ tripsWithStatus, onBack }: CampusMapScreenProps) {
   const theme = useThemeColors();
   const { scheme } = useTheme();
   const insets = useSafeAreaInsets();
-  const webViewRef = useRef<WebView>(null);
+  const webViewRef = useRef<{ injectJavaScript: (script: string) => void } | null>(null);
   const [mapReady, setMapReady] = useState(false);
   // Read live tracking directly from the shared provider (app/_layout.tsx
   // wraps the whole app) — avoids a second data path duplicating what
@@ -64,11 +81,14 @@ export function CampusMapScreen({ tripsWithStatus, onBack }: CampusMapScreenProp
     scheme === 'dark'
       ? 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
       : 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json';
+  // Route lines in the redesign palette, readable on both basemaps.
+  const routeB1Color = scheme === 'dark' ? BlueMatcha.airyBlue : BlueMatcha.deepOcean;
+  const routeB2Color = scheme === 'dark' ? BlueMatcha.matchaGreen : BlueMatcha.airyBlue;
 
   // Determine next bus times for each stop
   const stopNextTimes: Record<string, { bus: string; time: string }> = {};
   for (const t of tripsWithStatus) {
-    if (t.status === 'upcoming' || t.status === 'boarding' || t.status === 'transit') {
+    if (t.trip.serviceStatus !== 'cancelled' && (t.status === 'upcoming' || t.status === 'boarding' || t.status === 'transit')) {
       for (const stop of t.stops) {
         const norm = getNormalizedStopName(stop);
         if (!stopNextTimes[norm]) {
@@ -148,20 +168,20 @@ export function CampusMapScreen({ tripsWithStatus, onBack }: CampusMapScreenProp
           width: 12px;
           height: 12px;
           border-radius: 6px;
-          background-color: #1D3F5E;
-          border: 2px solid #FFFFFF;
+          background-color: ${M.deepOcean};
+          border: 2px solid ${M.white};
           box-shadow: 0 0 4px rgba(0,0,0,0.5);
           cursor: pointer;
         }
         .stop-label {
           background: rgba(255, 255, 255, 0.95);
-          border: 1px solid #DCD4C4;
+          border: 1px solid ${M.border};
           border-radius: 8px;
           padding: 2px 6px;
-          font-family: sans-serif;
+          font-family: ${M.font};
           font-size: 9px;
           font-weight: 600;
-          color: #1D3F5E;
+          color: ${M.deepOcean};
           pointer-events: none;
           white-space: nowrap;
           box-shadow: 0 1px 2px rgba(0,0,0,0.1);
@@ -169,32 +189,32 @@ export function CampusMapScreen({ tripsWithStatus, onBack }: CampusMapScreenProp
         .mapboxgl-popup-content, .maplibregl-popup-content {
           border-radius: 12px;
           padding: 12px;
-          font-family: sans-serif;
+          font-family: ${M.font};
           box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-          border: 1px solid #DCD4C4;
+          border: 1px solid ${M.border};
         }
         .popup-title {
           font-size: 13px;
           font-weight: 700;
-          color: #1D3F5E;
+          color: ${M.deepOcean};
           margin-bottom: 4px;
         }
         .popup-desc {
           font-size: 11px;
-          color: #5C6570;
+          color: ${M.textMuted};
           margin-bottom: 6px;
         }
         .popup-bus {
           font-size: 10px;
           font-weight: bold;
-          color: #E2703A;
+          color: ${M.deepOcean};
           margin-bottom: 8px;
         }
         .popup-btn {
           display: block;
           text-align: center;
-          background-color: #1D3F5E;
-          color: #FFFFFF;
+          background-color: ${M.deepOcean};
+          color: ${M.white};
           padding: 6px;
           border-radius: 6px;
           font-size: 11px;
@@ -210,20 +230,20 @@ export function CampusMapScreen({ tripsWithStatus, onBack }: CampusMapScreenProp
           align-items: center;
           justify-content: center;
           font-size: 14px;
-          border: 2px solid #FFFFFF;
+          border: 2px solid ${M.white};
           box-shadow: 0 0 6px rgba(0,0,0,0.45);
         }
         .bus-live {
-          background-color: #22C55E;
+          background-color: ${M.live};
           animation: bus-pulse 1.6s infinite;
         }
         .bus-estimated {
-          background-color: #9CA3AF;
+          background-color: ${M.estimated};
         }
         @keyframes bus-pulse {
-          0% { box-shadow: 0 0 0 0 rgba(34,197,94,0.55); }
-          70% { box-shadow: 0 0 0 10px rgba(34,197,94,0); }
-          100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); }
+          0% { box-shadow: 0 0 0 0 ${M.livePulse}; }
+          70% { box-shadow: 0 0 0 10px ${M.livePulseFade}; }
+          100% { box-shadow: 0 0 0 0 ${M.livePulseFade}; }
         }
       </style>
     </head>
@@ -244,7 +264,7 @@ export function CampusMapScreen({ tripsWithStatus, onBack }: CampusMapScreenProp
         map.addControl(new maplibregl.NavigationControl());
 
         map.on('load', () => {
-          // 1. Add Route B1 source & layers (Indigo)
+          // 1. Add Route B1 source & layers (primary)
           map.addSource('route-b1', {
             type: 'geojson',
             data: {
@@ -259,7 +279,7 @@ export function CampusMapScreen({ tripsWithStatus, onBack }: CampusMapScreenProp
             type: 'line',
             source: 'route-b1',
             layout: { 'line-join': 'round', 'line-cap': 'round' },
-            paint: { 'line-color': '#1D3F5E', 'line-width': 4, 'line-opacity': 0.85 }
+            paint: { 'line-color': '${routeB1Color}', 'line-width': 4, 'line-opacity': 0.85 }
           });
 
           // Direction arrows for B1
@@ -274,10 +294,10 @@ export function CampusMapScreen({ tripsWithStatus, onBack }: CampusMapScreenProp
               'text-keep-upright': false,
               'symbol-spacing': 80
             },
-            paint: { 'text-color': '#1D3F5E' }
+            paint: { 'text-color': '${routeB1Color}' }
           });
 
-          // 2. Add Route B2 source & layers (Sandstone)
+          // 2. Add Route B2 source & layers (text / secondary)
           map.addSource('route-b2', {
             type: 'geojson',
             data: {
@@ -292,7 +312,7 @@ export function CampusMapScreen({ tripsWithStatus, onBack }: CampusMapScreenProp
             type: 'line',
             source: 'route-b2',
             layout: { 'line-join': 'round', 'line-cap': 'round' },
-            paint: { 'line-color': '#C68642', 'line-width': 4, 'line-opacity': 0.85 }
+            paint: { 'line-color': '${routeB2Color}', 'line-width': 4, 'line-opacity': 0.85 }
           });
 
           // Direction arrows for B2
@@ -307,7 +327,7 @@ export function CampusMapScreen({ tripsWithStatus, onBack }: CampusMapScreenProp
               'text-keep-upright': false,
               'symbol-spacing': 80
             },
-            paint: { 'text-color': '#C68642' }
+            paint: { 'text-color': '${routeB2Color}' }
           });
 
           // 3. Animate route line drawing
@@ -458,7 +478,7 @@ export function CampusMapScreen({ tripsWithStatus, onBack }: CampusMapScreenProp
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Ionicons name="arrow-back" size={24} color={theme.text} />
+          <Icon name="arrow-back" size={24} color={theme.text} />
         </Pressable>
         <Text style={[styles.title, { color: theme.text }]}>IITJ Transport Map</Text>
         <View style={styles.placeholder} />
@@ -467,7 +487,7 @@ export function CampusMapScreen({ tripsWithStatus, onBack }: CampusMapScreenProp
       {/* Map WebView */}
       <View style={styles.mapContainer}>
         <WebView
-          ref={webViewRef}
+          ref={webViewRef as any}
           key={scheme}
           originWhitelist={['*']}
           source={{ html: htmlContent }}

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useSegments } from 'expo-router';
 import { Alert, Share, StyleSheet, TextInput, View, Pressable, Text, ScrollView } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { MaterialIcons } from '@expo/vector-icons';
+import { Icon } from '@/components/Icon';
 import { ScreenShell } from '@/components/ScreenShell';
 import { Analytics, AppEvents, FirebaseCrashlytics } from '@/services/firebase';
 import { useThemeColors } from '@/theme/ThemeProvider';
-import { AppRadius, AppSpacing, AppTypography } from '@/theme/tokens';
+import { AppRadius, AppSpacing, AppTypography, BlueMatcha } from '@/theme/tokens';
 import { debugListKeys } from '@/debug/listDebug';
 import { campusDirectoryServiceProvider } from '@/campus/services/campusDirectoryService';
 import { useCampusData } from '@/state/CampusDataProvider';
@@ -70,7 +71,7 @@ function LocationDetailCard({
     <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
       <View style={styles.cardHeader}>
         <View style={[styles.categoryIcon, { backgroundColor: theme.primaryTint }]}>
-          <Ionicons name={categoryInfo.icon} size={20} color={theme.linkText} />
+          <Icon name={categoryInfo.icon} size={20} color={theme.linkText} />
         </View>
         <View style={styles.headerContent}>
           <Text style={[styles.locationName, { color: theme.text }]}>
@@ -93,7 +94,7 @@ function LocationDetailCard({
           accessibilityRole="button"
           accessibilityLabel={isFavorite ? `Remove ${location.name} from favorites` : `Add ${location.name} to favorites`}
         >
-          <Ionicons
+          <Icon
             name={isFavorite ? 'heart' : 'heart-outline'}
             size={18}
             color={isFavorite ? theme.linkText : theme.textMuted}
@@ -105,7 +106,7 @@ function LocationDetailCard({
         <View style={styles.addressSection}>
           {location.address && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-              <Ionicons name="location-outline" size={14} color={theme.textMuted} />
+              <Icon name="location-outline" size={14} color={theme.textMuted} />
               <Text style={[styles.address, { color: theme.textMuted, flex: 1 }]}>
                 {location.address}
               </Text>
@@ -113,7 +114,7 @@ function LocationDetailCard({
           )}
           {location.plusCode && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="locate-outline" size={14} color={theme.textMuted} />
+              <Icon name="locate-outline" size={14} color={theme.textMuted} />
               <Text style={[styles.plusCode, { color: theme.textMuted, flex: 1 }]}>
                 {location.plusCode}
               </Text>
@@ -133,7 +134,7 @@ function LocationDetailCard({
                 pressed && { opacity: 0.8 },
               ]}
             >
-              <Ionicons name="call-outline" size={14} color={theme.linkText} />
+              <Icon name="call-outline" size={14} color={theme.linkText} />
               <Text style={[styles.contactText, { color: theme.linkText }]}>
                 Call
               </Text>
@@ -148,7 +149,7 @@ function LocationDetailCard({
                 pressed && { opacity: 0.8 },
               ]}
             >
-              <Ionicons name="mail-outline" size={14} color={theme.linkText} />
+              <Icon name="mail-outline" size={14} color={theme.linkText} />
               <Text style={[styles.contactText, { color: theme.linkText }]}>
                 Email
               </Text>
@@ -167,7 +168,7 @@ function LocationDetailCard({
               pressed && { opacity: 0.8 },
             ]}
           >
-            <Ionicons name="map-outline" size={16} color={theme.linkText} />
+            <MaterialIcons name="directions" size={16} color={theme.linkText} />
             <Text style={[styles.actionText, { color: theme.linkText }]}>
               Maps
             </Text>
@@ -182,7 +183,7 @@ function LocationDetailCard({
               pressed && { opacity: 0.8 },
             ]}
           >
-            <Ionicons name="copy-outline" size={16} color={theme.textMuted} />
+            <Icon name="copy-outline" size={16} color={theme.textMuted} />
             <Text style={[styles.actionText, { color: theme.textMuted }]}>
               Copy
             </Text>
@@ -196,7 +197,7 @@ function LocationDetailCard({
             pressed && { opacity: 0.8 },
           ]}
         >
-          <Ionicons name="share-social-outline" size={16} color={theme.textMuted} />
+          <Icon name="share-social-outline" size={16} color={theme.textMuted} />
           <Text style={[styles.actionText, { color: theme.textMuted }]}>
             Share
           </Text>
@@ -206,11 +207,16 @@ function LocationDetailCard({
   );
 }
 
+const LIST_PAGE = 20;
+
 export default function MapScreen() {
   const theme = useThemeColors();
+  const inTabs = useSegments()[0] === '(tabs)';
   const { revision } = useCampusData();
   const { focus } = useLocalSearchParams<{ focus?: string }>();
   const [searchQuery, setSearchQuery] = useState('');
+  // The directory has many cards; drawing them all when the tab first opens made it slow, so they come in pages.
+  const [shown, setShown] = useState(LIST_PAGE);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<Set<LocationCategory>>(new Set());
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
@@ -344,24 +350,17 @@ export default function MapScreen() {
   debugListKeys('MapScreen', 'recentSearches', recentSearches.slice(0, 5), (query) => query);
   debugListKeys('MapScreen', 'categories', categories, (cat) => cat.id);
   debugListKeys('MapScreen', 'filteredLocations', filteredLocations, (item) => item.id);
+  useEffect(() => {
+    setShown(LIST_PAGE);
+  }, [filteredLocations]);
 
-  if (__DEV__) {
-    filteredLocations.forEach((item, index) => {
-      console.log('📍 [MapScreen Debug] filteredLocations item:', {
-        index,
-        id: item.id,
-        keys: Object.keys(item),
-        item,
-      });
-    });
-  }
 
   return (
-    <ScreenShell hideTitle subtitle="Campus Directory">
+    <ScreenShell title="Campus Map" hideTitle={!inTabs} subtitle="Campus Directory">
       {/* Search Bar */}
       <View style={styles.searchBarWrapper}>
         <View style={[styles.searchBar, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <Ionicons name="search-outline" size={18} color={theme.textMuted} />
+          <Icon name="search-outline" size={18} color={theme.textMuted} />
           <TextInput
             placeholder="Search by name, alias, address..."
             placeholderTextColor={theme.textMuted}
@@ -378,7 +377,7 @@ export default function MapScreen() {
               accessibilityRole="button"
               accessibilityLabel="Clear search"
             >
-              <Ionicons name="close-outline" size={18} color={theme.textMuted} />
+              <Icon name="close-outline" size={18} color={theme.textMuted} />
             </Pressable>
           ) : null}
         </View>
@@ -407,7 +406,7 @@ export default function MapScreen() {
                   pressed && { backgroundColor: theme.surfaceMuted },
                 ]}
               >
-                <Ionicons
+                <Icon
                   name={LOCATION_CATEGORIES[item.category].icon}
                   size={16}
                   color={theme.linkText}
@@ -452,7 +451,7 @@ export default function MapScreen() {
                   pressed && { opacity: 0.8 },
                 ]}
               >
-                <Ionicons name="time-outline" size={14} color={theme.textMuted} />
+                <Icon name="time-outline" size={14} color={theme.textMuted} />
                 <Text style={[styles.recentSearchText, { color: theme.text }]} numberOfLines={1}>
                   {query}
                 </Text>
@@ -462,7 +461,7 @@ export default function MapScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`Remove "${query}" from recent searches`}
                 >
-                  <Ionicons name="close-outline" size={14} color={theme.textMuted} />
+                  <Icon name="close-outline" size={14} color={theme.textMuted} />
                 </Pressable>
               </Pressable>
             ))}
@@ -473,7 +472,7 @@ export default function MapScreen() {
       {/* Filter Info */}
       {selectedCategories.size > 0 && (
         <View style={[styles.filterInfo, { backgroundColor: theme.primaryTint, borderColor: theme.primary }]}>
-          <Ionicons name="filter-outline" size={16} color={theme.linkText} />
+          <Icon name="filter-outline" size={16} color={theme.linkText} />
           <Text style={[styles.filterInfoText, { color: theme.linkText }]}>
             {selectedCategories.size} categor{selectedCategories.size === 1 ? 'y' : 'ies'} · {filteredLocations.length} location{filteredLocations.length === 1 ? '' : 's'}
           </Text>
@@ -508,7 +507,7 @@ export default function MapScreen() {
                 ]}
               >
                 <View style={styles.chipContent}>
-                  <Ionicons
+                  <Icon
                     name={cat.icon}
                     size={14}
                     color={isSelected ? theme.surface : theme.text}
@@ -527,7 +526,7 @@ export default function MapScreen() {
                 </View>
                 {isSelected && (
                   <View style={[styles.selectedBadge, { backgroundColor: theme.surface }]}>
-                    <Ionicons name="checkmark" size={12} color={theme.linkText} />
+                    <Icon name="checkmark" size={12} color={theme.linkText} />
                   </View>
                 )}
               </Pressable>
@@ -544,7 +543,7 @@ export default function MapScreen() {
           duplicate-key warnings during rapid data changes. */}
       {filteredLocations.length === 0 ? (
         <View style={styles.emptyState}>
-          <Ionicons
+          <Icon
             name={isSearchActive ? 'search-outline' : 'grid-outline'}
             size={40}
             color={theme.textMuted}
@@ -559,7 +558,7 @@ export default function MapScreen() {
         </View>
       ) : (
         <View style={styles.list}>
-          {filteredLocations.map((item) => {
+          {filteredLocations.slice(0, shown).map((item) => {
             if (isSearchActive) {
               // Find search result details
               const searchResult = searchResults.find((r) => r.location.id === item.id);
@@ -593,6 +592,17 @@ export default function MapScreen() {
               />
             );
           })}
+          {filteredLocations.length > shown ? (
+            <Pressable
+              onPress={() => setShown((n) => n + LIST_PAGE)}
+              accessibilityRole="button"
+              style={[styles.showMore, { borderColor: theme.border, backgroundColor: theme.surface }]}
+            >
+              <Text style={[styles.showMoreText, { color: theme.linkText }]}>
+                Show more ({filteredLocations.length - shown} left)
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       )}
     </ScreenShell>
@@ -600,6 +610,16 @@ export default function MapScreen() {
 }
 
 const styles = StyleSheet.create({
+  showMore: {
+    minHeight: 48,
+    borderRadius: AppRadius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  showMoreText: {
+    ...AppTypography.bodyHeader,
+  },
   searchBarWrapper: {
     position: 'relative',
     zIndex: 20,
@@ -630,7 +650,7 @@ const styles = StyleSheet.create({
     maxHeight: 300,
     zIndex: 20,
     elevation: 6,
-    shadowColor: '#000',
+    shadowColor: BlueMatcha.black,
     shadowOpacity: 0.12,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },

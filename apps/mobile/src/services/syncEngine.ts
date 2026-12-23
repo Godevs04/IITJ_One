@@ -38,7 +38,7 @@ export const SYNC_MODULES = [
   'messMenuVeg', 'messMenuNonVeg',
   'campusDirectoryDepartments', 'campusDirectoryPeople',
   'campusDirectoryOrganizations', 'campusDirectoryRoles',
-  'campaigns',
+  'campaigns', 'messPricing',
 ] as const;
 
 export type SyncModule = (typeof SYNC_MODULES)[number];
@@ -110,7 +110,7 @@ const VERSION_KEY: Record<SyncModule, string> = {
   messMenuVeg: 'messMenuVeg', messMenuNonVeg: 'messMenuNonVeg',
   campusDirectoryDepartments: 'campusDirectoryDepartments', campusDirectoryPeople: 'campusDirectoryPeople',
   campusDirectoryOrganizations: 'campusDirectoryOrganizations', campusDirectoryRoles: 'campusDirectoryRoles',
-  campaigns: 'campaigns',
+  campaigns: 'campaigns', messPricing: 'messPricing',
 };
 
 /**
@@ -336,7 +336,9 @@ class SyncEngine {
       );
     } catch (error) {
       if (__DEV__) {
-        console.error('🔄 [SyncEngine] Manifest fetch failed:', error);
+        // Being offline is expected and already handled (cached data + the sync banner), so it is a
+        // warning; only a failure that retrying cannot fix is logged as an error.
+        (isRetryableError(error) ? console.warn : console.error)('🔄 [SyncEngine] Manifest fetch failed:', error);
       }
       const msg = error instanceof Error ? error.message : 'Manifest fetch failed';
       Analytics.trackEvent('sync_failed', { reason: msg });
@@ -388,7 +390,7 @@ class SyncEngine {
         }
 
         if (__DEV__) {
-          console.error(
+          console.warn(
             `🔄 [SyncEngine] Fetching module "${module}" failed (attempt ${attempt + 1}/${
               RETRY_DELAYS.length + 1
             }):`,
@@ -443,10 +445,10 @@ class SyncEngine {
   }
 
   private monitorAppState(): void {
-    let lastState: AppStateStatus = AppState.currentState;
+    let lastState = AppState.currentState;
 
     this.appStateUnsub = AppState.addEventListener('change', (nextState) => {
-      if (lastState.match(/inactive|background/) && nextState === 'active') {
+      if (lastState && lastState.match(/inactive|background/) && nextState === 'active') {
         // App came to foreground — sync if stale
         const elapsed = Date.now() - (this.state.lastFullSyncAt ?? 0);
         if (elapsed > SYNC_INTERVAL_MS) {

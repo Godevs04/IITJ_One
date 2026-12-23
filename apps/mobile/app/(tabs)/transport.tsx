@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import type { CalendarDoc, TransportDoc, HolidaysDoc, TransportAlertsDoc, TemporaryTransportScheduleDoc } from '@/types/campus';
 import { useCampusSync } from '@/hooks/useCampusSync';
 import { useCampusModule } from '@/hooks/useCampusModule';
@@ -24,11 +25,22 @@ export default function TransportScreen() {
     refresh: refreshLive,
   } = useLiveTracking();
 
+  // Set by the academic calendar's holiday "Bus schedule for this day" link.
+  const params = useLocalSearchParams<{ dayType?: string; for?: string }>();
+  const requestedDayType = params.dayType === 'sun-holiday' || params.dayType === 'mon-sat' ? params.dayType : undefined;
+
   const [tick, setTick] = useState(0);
 
-  // Trigger recalculation of active/upcoming status countdowns periodically (every 10s)
+  // Countdowns and "next bus" are minute-based, so only a change of minute re-renders this large screen.
   useEffect(() => {
-    const timer = setInterval(() => setTick((t) => t + 1), 10000);
+    let lastMinute = new Date().getMinutes();
+    const timer = setInterval(() => {
+      const minute = new Date().getMinutes();
+      if (minute !== lastMinute) {
+        lastMinute = minute;
+        setTick((t) => t + 1);
+      }
+    }, 10000);
     return () => clearInterval(timer);
   }, []);
 
@@ -62,6 +74,8 @@ export default function TransportScreen() {
       liveError={liveError}
       lastUpdated={lastUpdated}
       connectionState={connectionState}
+      requestedDayType={requestedDayType}
+      requestedForLabel={typeof params.for === 'string' ? params.for : undefined}
     />
   );
 }

@@ -8,7 +8,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/Icon';
 import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PrimaryButton, SecondaryButton } from '@/components/Buttons';
@@ -141,7 +141,7 @@ export function FeedbackPromptSheet() {
   return (
     <Modal visible transparent animationType="none" onRequestClose={() => handleDismiss('close')}>
       <View style={styles.overlay}>
-        <Animated.View style={[styles.backdrop, backdropStyle]}>
+        <Animated.View style={[styles.backdrop, { backgroundColor: theme.scrim }, backdropStyle]}>
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={() => handleDismiss('outside_tap')}
@@ -169,7 +169,7 @@ export function FeedbackPromptSheet() {
               accessibilityHint="Dismiss this feedback prompt. It may appear again later."
               style={styles.closeButton}
             >
-              <Ionicons name="close" size={22} color={theme.iconMuted} />
+              <Icon name="close" size={22} color={theme.iconMuted} />
             </Pressable>
 
             <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
@@ -204,8 +204,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    ...StyleSheet.absoluteFill,
   },
   sheet: {
     borderTopLeftRadius: AppRadius.lg,

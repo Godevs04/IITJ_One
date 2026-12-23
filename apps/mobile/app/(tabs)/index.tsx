@@ -1,54 +1,30 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
-import { router, type Href } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { HomeHeader } from '@/components/HomeHeader';
+import { Icon } from '@/components/Icon';
 import { MessQrCard } from '@/components/MessQrCard';
-import { QuickAccessTile, type QuickAccessVariant } from '@/components/QuickAccessTile';
+import { MessMenuWidget } from '@/home/widgets/MessMenuWidget';
+import { NextBusCard } from '@/home/widgets/NextBusCard';
+import { ReminderScheduleCard } from '@/home/widgets/ReminderScheduleCard';
+import { ServicesSection } from '@/home/widgets/ServicesSection';
 import { ScreenShell } from '@/components/ScreenShell';
 import { HomeCampaignSlots } from '@/components/campaignLayouts/HomeCampaignSlots';
 import { matchesAppVersionTargeting } from '@/utils/campaignTargeting';
 import { useCampusSync } from '@/hooks/useCampusSync';
 import { useCampusModule } from '@/hooks/useCampusModule';
-import { listTimetableEntries } from '@/services/localDb';
 import { Analytics, AppEvents } from '@/services/firebase';
 import { usePostHog } from 'posthog-react-native';
-import type { CalendarDoc, MessMenuDoc, TransportDoc, HolidaysDoc, TransportAlertsDoc, TemporaryTransportScheduleDoc, CampaignDoc } from '@/types/campus';
-import {
-  expirySeconds,
-  formatExpiryLabel,
-  formatRelativeTime,
-  todayDayName,
-  getMealTimeStatus,
-  nowMinutes,
-  getMealWindows,
-} from '@/utils/date';
-import { getNextDeparture, getNextArrival, type NextDeparture } from '@/utils/transport';
-import { getNextClass, type NextClass } from '@/utils/timetable';
-import { useThemeColors } from '@/theme/ThemeProvider';
+import type { CampaignDoc } from '@/types/campus';
+import { expirySeconds, formatExpiryLabel, formatRelativeTime } from '@/utils/date';
+import { useAppColorScheme, useThemeColors } from '@/theme/ThemeProvider';
 import { debugListKeys } from '@/debug/listDebug';
 import {
   AppRadius,
   AppSpacing,
   AppTypography,
-  CategoryColors,
+  getCategoryColors,
 } from '@/theme/tokens';
-
-const QUICK_LINKS: {
-  title: string;
-  icon: ComponentProps<typeof Ionicons>['name'];
-  route: Href;
-  variant?: QuickAccessVariant;
-}[] = [
-  { title: 'Timetable', icon: 'calendar-outline', route: '/timetable' },
-  { title: 'Notes', icon: 'document-text-outline', route: '/notes' },
-  { title: 'Map', icon: 'map-outline', route: '/map' },
-  { title: 'Portals', icon: 'link-outline', route: '/portals' },
-  { title: 'Services', icon: 'construct-outline', route: '/services' },
-  { title: 'Laundry', icon: 'shirt-outline', route: '/laundry' },
-  { title: 'Cabs & Autos', icon: 'car-outline', route: '/cabs-autos' },
-  { title: 'E-Rickshaw', icon: 'car-sport-outline', route: '/e-rickshaw' },
-];
 
 interface CachedNotice {
   title: string;
@@ -59,208 +35,10 @@ interface CachedNotice {
   expiryDate: string;
   publishedAt?: string;
   deletedAt?: string | null;
+  link?: string;
+  metadata?: Record<string, unknown>;
 }
 
-function to12Hour(time: string): { value: string; meridiem: string } {
-  const [h, m] = time.split(':').map(Number);
-  const meridiem = h >= 12 ? 'PM' : 'AM';
-  const hour12 = h % 12 || 12;
-  return { value: `${hour12}:${String(m || 0).padStart(2, '0')}`, meridiem };
-}
-
-/** Bento status tile: uppercase label, headline, icon, large mono data row */
-function StatusCard({
-  label,
-  headline,
-  icon,
-  iconColor,
-  value,
-  unit,
-  valueColor,
-  onPress,
-}: {
-  label: string;
-  headline: string;
-  icon: ComponentProps<typeof Ionicons>['name'];
-  iconColor: string;
-  value: string;
-  unit: string;
-  valueColor: string;
-  onPress?: () => void;
-}) {
-  const theme = useThemeColors();
-
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      style={({ pressed }) => [
-        styles.card,
-        { backgroundColor: theme.surface, borderColor: theme.border },
-        pressed && onPress && styles.pressed,
-      ]}
-    >
-      <View style={styles.cardTopRow}>
-        <View style={styles.cardTopText}>
-          <Text style={[styles.cardLabel, { color: theme.textMuted }]}>
-            {label}
-          </Text>
-          <Text
-            style={[styles.cardHeadline, { color: theme.linkText }]}
-            numberOfLines={1}
-          >
-            {headline}
-          </Text>
-        </View>
-        <Ionicons name={icon} size={24} color={iconColor} />
-      </View>
-      <View style={styles.dataRow}>
-        <Text style={[styles.dataLarge, { color: valueColor }]}>{value}</Text>
-        <Text style={[styles.dataUnit, { color: theme.textMuted }]}>{unit}</Text>
-      </View>
-    </Pressable>
-  );
-}
-
-function formatCountdownText(seconds: number): string {
-  const mins = Math.ceil(seconds / 60);
-  if (mins < 60) {
-    return `Leaves in ${mins} min`;
-  }
-  const hrs = Math.floor(mins / 60);
-  const remainingMins = mins % 60;
-  if (remainingMins === 0) {
-    return `Leaves in ${hrs} hr`;
-  }
-  return `Leaves in ${hrs} hr ${remainingMins} min`;
-}
-
-function TransportWidget({
-  departure,
-  arrival,
-  theme,
-  onPress,
-  hasCriticalAlert = false,
-}: {
-  departure: NextDeparture | null;
-  arrival: NextDeparture | null;
-  theme: any;
-  onPress: () => void;
-  hasCriticalAlert?: boolean;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.card,
-        {
-          backgroundColor: hasCriticalAlert ? theme.errorTint : theme.surface,
-          borderColor: hasCriticalAlert ? theme.error : theme.border,
-        },
-        pressed && styles.pressed,
-      ]}
-    >
-      {/* Title Header */}
-      <View style={[styles.cardTopRow, { justifyContent: 'flex-start', alignItems: 'center', gap: AppSpacing.xs }]}>
-        <Ionicons
-          name={hasCriticalAlert ? 'warning' : 'bus-outline'}
-          size={20}
-          color={hasCriticalAlert ? theme.error : theme.secondary}
-        />
-        <Text
-          style={[
-            styles.cardLabel,
-            { color: hasCriticalAlert ? theme.error : theme.textMuted, fontWeight: hasCriticalAlert ? '700' : 'normal' },
-          ]}
-        >
-          {hasCriticalAlert ? 'Transport Service Update' : 'Transport'}
-        </Text>
-      </View>
-
-      {hasCriticalAlert ? (
-        <View style={{ marginTop: AppSpacing.sm, gap: 2 }}>
-          <Text style={{ fontSize: 15, fontWeight: '700', color: theme.text }}>
-            Bus services have changed today.
-          </Text>
-          <Text style={{ fontSize: 13, color: theme.textMuted, marginTop: 2 }}>
-            Tap to read the latest transport update.
-          </Text>
-        </View>
-      ) : (
-        <>
-          {/* From Campus Section */}
-          <View style={styles.widgetSection}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 }}>
-              <Ionicons name="arrow-up-circle-outline" size={16} color={theme.secondary} />
-              <Text style={[styles.sectionHeadingLabel, { color: theme.secondary }]}>
-                From Campus
-              </Text>
-            </View>
-            {departure ? (
-              <View style={styles.widgetContent}>
-                <View style={styles.widgetMainRow}>
-                  <Text style={[styles.widgetBusText, { color: theme.text }]}>
-                    {departure.trip.bus} • {departure.trip.startTime}
-                  </Text>
-                  <Text style={[styles.widgetCountdown, { color: theme.secondary }]}>
-                    {formatCountdownText(departure.secondsUntil)}
-                  </Text>
-                </View>
-                <Text style={[styles.widgetRouteText, { color: theme.text }]}>
-                  From: <Text style={{ color: theme.textMuted }}>{departure.trip.from}</Text>
-                </Text>
-                <Text style={[styles.widgetRouteText, { color: theme.text }]}>
-                  To: <Text style={{ color: theme.textMuted }}>{departure.trip.to}</Text>
-                </Text>
-              </View>
-            ) : (
-              <Text style={[styles.widgetEmptyText, { color: theme.textMuted }]}>
-                No more departures from campus today
-              </Text>
-            )}
-          </View>
-
-          {/* Divider */}
-          <View style={[styles.widgetDivider, { backgroundColor: theme.border }]} />
-
-          {/* To Campus Section */}
-          <View style={styles.widgetSection}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 }}>
-              <Ionicons name="arrow-down-circle-outline" size={16} color={theme.linkText} />
-              <Text style={[styles.sectionHeadingLabel, { color: theme.linkText }]}>
-                To Campus
-              </Text>
-            </View>
-            {arrival ? (
-              <View style={styles.widgetContent}>
-                <View style={styles.widgetMainRow}>
-                  <Text style={[styles.widgetBusText, { color: theme.text }]}>
-                    {arrival.trip.bus} • {arrival.trip.startTime}
-                  </Text>
-                  <Text style={[styles.widgetCountdown, { color: theme.linkText }]}>
-                    {formatCountdownText(arrival.secondsUntil)}
-                  </Text>
-                </View>
-                <Text style={[styles.widgetRouteText, { color: theme.text }]}>
-                  From: <Text style={{ color: theme.textMuted }}>{arrival.trip.from}</Text>
-                </Text>
-                <Text style={[styles.widgetRouteText, { color: theme.text }]}>
-                  To: <Text style={{ color: theme.textMuted }}>{arrival.trip.to === 'IITJ' ? 'IIT Jodhpur' : arrival.trip.to}</Text>
-                </Text>
-              </View>
-            ) : (
-              <Text style={[styles.widgetEmptyText, { color: theme.textMuted }]}>
-                No more departures to campus today
-              </Text>
-            )}
-          </View>
-        </>
-      )}
-    </Pressable>
-  );
-}
-
-/** Compact notice row: category accent bar, #TAG, title, meta, chevron */
 function NoticeRow({
   notice,
   onPress,
@@ -269,9 +47,9 @@ function NoticeRow({
   onPress: () => void;
 }) {
   const theme = useThemeColors();
+  const categoryColors = getCategoryColors(useAppColorScheme());
   const categoryColor =
-    CategoryColors[notice.category as keyof typeof CategoryColors] ??
-    CategoryColors.general;
+    categoryColors[notice.category as keyof typeof categoryColors] ?? categoryColors.general;
 
   const meta = [
     notice.publishedAt ? formatRelativeTime(notice.publishedAt) : null,
@@ -304,7 +82,7 @@ function NoticeRow({
           {meta}
         </Text>
       </View>
-      <Ionicons
+      <Icon
         name="chevron-forward"
         size={20}
         color={theme.iconMuted}
@@ -314,114 +92,37 @@ function NoticeRow({
   );
 }
 
+/**
+ * Screen 01 — Home Dashboard. Top to bottom: header, reminders + today's schedule, the next bus each way,
+ * Mess Menu, My QR, Services. Admin-placed campaigns and important notices follow when there are any.
+ */
 export default function HomeScreen() {
   const theme = useThemeColors();
   const posthog = usePostHog();
   const { syncing, sync, error: syncError } = useCampusSync();
   const [now, setNow] = useState(() => new Date());
-  const [nextClass, setNextClass] = useState<NextClass | null>(null);
 
   useEffect(() => { Analytics.trackEvent(AppEvents.HOME_OPENED); }, []);
 
-  const vegMenu = useCampusModule<MessMenuDoc>('messMenuVeg');
-  const nonVegMenu = useCampusModule<MessMenuDoc>('messMenuNonVeg');
-  const transport = useCampusModule<TransportDoc>('transport');
-  const calendar = useCampusModule<CalendarDoc>('calendar');
-  const holidays = useCampusModule<HolidaysDoc>('holidays');
   const notices = useCampusModule<CachedNotice[]>('notices');
-  const alerts = useCampusModule<TransportAlertsDoc>('transportAlerts');
-  const tempSchedule = useCampusModule<TemporaryTransportScheduleDoc>('temporaryTransportSchedule');
   const campaigns = useCampusModule<CampaignDoc[]>('campaigns');
 
-  const { mealKey, targetDay } = (() => {
-    const now = nowMinutes();
-    const windows = getMealWindows();
-    let day = todayDayName();
-    let key: 'breakfast' | 'lunch' | 'snacks' | 'dinner' = 'breakfast';
-
-    if (now < windows.breakfast.endMin) {
-      key = 'breakfast';
-    } else if (now < windows.lunch.endMin) {
-      key = 'lunch';
-    } else if (now < windows.snacks.endMin) {
-      key = 'snacks';
-    } else if (now < windows.dinner.endMin) {
-      key = 'dinner';
-    } else {
-      // Past dinner time, show tomorrow's breakfast!
-      key = 'breakfast';
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      const DAY_NAMES = [
-        'sunday',
-        'monday',
-        'tuesday',
-        'wednesday',
-        'thursday',
-        'friday',
-        'saturday',
-      ];
-      day = DAY_NAMES[tomorrow.getDay()];
-    }
-
-    return { mealKey: key, targetDay: day };
-  })();
-
-  const targetLower = targetDay.trim().toLowerCase();
-  const vegDayMenu = vegMenu?.days?.find(
-    (d) => d.day.trim().toLowerCase() === targetLower,
-  );
-  const nonVegDayMenu = nonVegMenu?.days?.find(
-    (d) => d.day.trim().toLowerCase() === targetLower,
-  );
-  const vegMeal = vegDayMenu?.meals?.[mealKey];
-  const nonVegMeal = nonVegDayMenu?.meals?.[mealKey];
-
-  const hasCriticalAlert = useMemo(() => {
-    if (!alerts?.alerts) return false;
-    const nowTime = now.getTime();
-    return alerts.alerts.some((a) => {
-      if (!a.isActive || a.priority !== 'critical') return false;
-      const start = new Date(a.startDate).getTime();
-      const end = new Date(a.endDate).getTime();
-      return nowTime >= start && nowTime <= end;
-    });
-  }, [alerts, now]);
-
-  const nextDeparture = useMemo(() => {
-    void now; // recompute when the home clock tick advances
-    return getNextDeparture(transport, calendar, holidays, alerts, tempSchedule);
-  }, [transport, calendar, holidays, alerts, tempSchedule, now]);
-
-  const nextArrival = useMemo(() => {
-    void now; // recompute when the home clock tick advances
-    return getNextArrival(transport, calendar, holidays, alerts, tempSchedule);
-  }, [transport, calendar, holidays, alerts, tempSchedule, now]);
-
-  const [showClassWidget, setShowClassWidget] = useState(false);
-
-  const loadLocal = useCallback(async () => {
-    const entries = await listTimetableEntries();
-    const homeEntries = entries.filter((e) => e.showOnHome);
-    setShowClassWidget(homeEntries.length > 0);
-    setNextClass(getNextClass(homeEntries));
-  }, []);
-
   useEffect(() => {
-    void loadLocal();
-  }, [loadLocal]);
-
-  useEffect(() => {
+    // Everything on Home is minute-based (meal status, schedule), so a tick that lands in the same minute returns the
+    // same state and React skips the re-render — Home no longer re-renders every ten seconds for nothing.
     const timer = setInterval(() => {
-      setNow(new Date());
-    }, 10000); // 10s tick to keep countdown fresh
+      setNow((prev) => {
+        const next = new Date();
+        return next.getMinutes() === prev.getMinutes() && next.getDate() === prev.getDate() ? prev : next;
+      });
+    }, 10000);
     return () => clearInterval(timer);
   }, []);
 
   const onRefresh = useCallback(async () => {
     await sync();
-    await loadLocal();
-  }, [sync, loadLocal]);
+    setNow(new Date());
+  }, [sync]);
 
   const topNotices = useMemo(() => {
     const nowTime = now.getTime();
@@ -436,14 +137,6 @@ export default function HomeScreen() {
       .slice(0, 3);
   }, [notices, now]);
 
-  const upcomingEvents = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    return [...(calendar?.events ?? [])]
-      .filter((e) => e.endDate >= today)
-      .sort((a, b) => a.startDate.localeCompare(b.startDate))
-      .slice(0, 3);
-  }, [calendar]);
-
   // Home only renders campaigns explicitly placed here by the admin (placement:
   // 'home_hero') — Discover is the complete listing of every campaign regardless
   // of placement. Each one's own displayType then decides which layout it gets
@@ -452,257 +145,61 @@ export default function HomeScreen() {
     return (campaigns ?? []).filter((c) => c.placement === 'home_hero' && matchesAppVersionTargeting(c));
   }, [campaigns]);
 
-  const classTime = nextClass ? to12Hour(nextClass.entry.startTime) : null;
-
-  // "Main dishes" only — each mess's own compulsoryItems (tea, bread, etc.) are
-  // deliberately excluded from this compact widget, same as the old isMainDish
-  // blacklist's intent, now driven by explicit data tagging instead of guessing.
-  const vegDishes = useMemo(() => vegMeal?.vegItems ?? [], [vegMeal]);
-  const nonVegDishes = useMemo(() => nonVegMeal?.nonVegItems ?? [], [nonVegMeal]);
-
-  debugListKeys('HomeScreen', 'vegDishes', vegDishes, (_, index) => `${index}`);
-  debugListKeys('HomeScreen', 'nonVegDishes', nonVegDishes, (_, index) => `${index}`);
-  debugListKeys('HomeScreen', 'quickLinks', QUICK_LINKS, (item) => item.title);
-  debugListKeys('HomeScreen', 'upcomingEvents', upcomingEvents, (event, index) => `${event.title}-${index}`);
   debugListKeys('HomeScreen', 'topNotices', topNotices, (notice, index) => `${notice.title}-${index}`);
-
-  const isSameMenu = useMemo(() => {
-    if (vegDishes.length !== nonVegDishes.length) return false;
-    return vegDishes.every((val, index) => val === nonVegDishes[index]);
-  }, [vegDishes, nonVegDishes]);
 
   return (
     <View style={styles.screen}>
       <HomeHeader />
       <ScreenShell onRefresh={onRefresh} refreshing={syncing} error={syncError}>
-      <TransportWidget
-        departure={nextDeparture}
-        arrival={nextArrival}
-        theme={theme}
-        onPress={() => router.push('/(tabs)/transport')}
-        hasCriticalAlert={hasCriticalAlert}
-      />
+        <ReminderScheduleCard now={now} />
+        <NextBusCard now={now} />
+        <MessMenuWidget now={now} />
+        <MessQrCard />
+        <ServicesSection onOpen={(service) => posthog.capture('quick_link_tapped', { link_title: service.label })} />
 
-      {showClassWidget && nextClass && classTime ? (
-        <StatusCard
-          label="Next Class"
-          headline={nextClass.entry.className}
-          icon="school-outline"
-          iconColor={theme.linkText}
-          value={classTime.value}
-          unit={
-            nextClass.entry.room
-              ? `${classTime.meridiem} @ ${nextClass.entry.room}`
-              : classTime.meridiem
-          }
-          valueColor={theme.linkText}
-          onPress={() => router.push('/timetable')}
-        />
-      ) : null}
-
-      {vegDishes.length > 0 || nonVegDishes.length > 0 ? (
-        <Pressable
-          onPress={() => router.push('/(tabs)/menu')}
-          style={({ pressed }) => [
-            styles.menuCard,
-            { backgroundColor: theme.surface, borderColor: theme.border },
-            pressed && styles.pressed,
-          ]}
-        >
-          <View
-            style={[
-              styles.menuHeader,
-              {
-                backgroundColor: theme.surfaceMuted,
-                borderBottomColor: theme.border,
-              },
-            ]}
-          >
-            <Text style={[styles.cardLabel, { color: theme.textMuted }]}>
-              {targetDay === todayDayName() ? "TODAY'S MENU" : "TOMORROW'S MENU"}
-            </Text>
-            <View style={styles.mealPillContainer}>
-              {(vegDayMenu || nonVegDayMenu) && (
-                <Text style={[styles.mealCountdownText, { color: theme.accent }]}>
-                  {getMealTimeStatus(mealKey).timeLeftString}
+        {homeCampaigns.length > 0 ? (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>
+                Discover
+              </Text>
+              <Pressable onPress={() => router.push('/discover' as never)} hitSlop={8}>
+                <Text style={[styles.viewAll, { color: theme.linkText }]}>
+                  See All
                 </Text>
-              )}
-              <View style={[styles.mealPill, { backgroundColor: theme.secondaryTint }]}>
-                <Text style={[styles.mealPillText, { color: theme.secondary }]}>
-                  {mealKey.toUpperCase()}
-                </Text>
-              </View>
+              </Pressable>
             </View>
+            <HomeCampaignSlots campaigns={homeCampaigns} />
           </View>
-          <View style={styles.menuBody}>
-            {isSameMenu ? (
-              // Unified single column layout
-              <View style={styles.unifiedColumn}>
-                <View style={styles.columnHeader}>
-                  <View style={styles.splitDotContainer}>
-                    <View style={[styles.miniIndicatorDot, { backgroundColor: theme.veg }]} />
-                    <View style={[styles.miniIndicatorDot, { backgroundColor: theme.nonVeg, marginLeft: -4 }]} />
-                  </View>
-                  <Text style={[styles.columnHeaderTitle, { color: theme.textMuted }]}>
-                    VEG & NON-VEG
-                  </Text>
-                </View>
-                <View style={styles.dishList}>
-                  {vegDishes.map((dish, i) => (
-                    <View key={i} style={styles.menuItem}>
-                      <View style={[styles.menuDot, { backgroundColor: theme.secondary }]} />
-                      <Text style={[styles.menuItemText, { color: theme.text }]} numberOfLines={1}>
-                        {dish}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            ) : (
-              // Split side-by-side columns layout
-              <View style={styles.splitColumns}>
-                {/* Left Column - Veg */}
-                <View style={[styles.column, { borderRightColor: theme.border, borderRightWidth: 1, paddingRight: AppSpacing.md }]}>
-                  <View style={styles.columnHeader}>
-                    <View style={[styles.indicatorDot, { backgroundColor: theme.veg }]} />
-                    <Text style={[styles.columnHeaderTitle, { color: theme.veg }]}>
-                      VEGETARIAN
-                    </Text>
-                  </View>
-                  <View style={styles.dishList}>
-                    {vegDishes.map((dish, i) => (
-                      <View key={i} style={styles.menuItem}>
-                        <View style={[styles.menuDot, { backgroundColor: theme.veg }]} />
-                        <Text style={[styles.menuItemText, { color: theme.text }]} numberOfLines={1}>
-                          {dish}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
+        ) : null}
 
-                {/* Right Column - Non-Veg */}
-                <View style={[styles.column, { paddingLeft: AppSpacing.md }]}>
-                  <View style={styles.columnHeader}>
-                    <View style={[styles.indicatorDot, { backgroundColor: theme.nonVeg }]} />
-                    <Text style={[styles.columnHeaderTitle, { color: theme.nonVeg }]}>
-                      NON-VEG
-                    </Text>
-                  </View>
-                  <View style={styles.dishList}>
-                    {nonVegDishes.map((dish, i) => (
-                      <View key={i} style={styles.menuItem}>
-                        <View style={[styles.menuDot, { backgroundColor: theme.nonVeg }]} />
-                        <Text style={[styles.menuItemText, { color: theme.text }]} numberOfLines={1}>
-                          {dish}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              </View>
-            )}
+        {topNotices.length > 0 ? (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>
+                Important notices
+              </Text>
+              <Pressable onPress={() => router.push('/notices')} hitSlop={8}>
+                <Text style={[styles.viewAll, { color: theme.linkText }]}>
+                  View All
+                </Text>
+              </Pressable>
+            </View>
+            {topNotices.map((n, i) => (
+              <NoticeRow
+                key={`${n.title}-${i}`}
+                notice={n}
+                onPress={() => {
+                  if (n.link?.startsWith('/')) {
+                    router.push(n.link as any);
+                  } else {
+                    router.push('/notices');
+                  }
+                }}
+              />
+            ))}
           </View>
-        </Pressable>
-      ) : null}
-
-      <MessQrCard />
-
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>
-          Institute services
-        </Text>
-        <View style={styles.grid}>
-          {QUICK_LINKS.map((item) => (
-            <QuickAccessTile
-              key={item.title}
-              title={item.title}
-              icon={item.icon}
-              variant={item.variant}
-              onPress={() => {
-                posthog.capture('quick_link_tapped', { link_title: item.title });
-                router.push(item.route);
-              }}
-            />
-          ))}
-        </View>
-      </View>
-
-      {homeCampaigns.length > 0 ? (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>
-              Discover
-            </Text>
-            <Pressable onPress={() => router.push('/discover' as never)} hitSlop={8}>
-              <Text style={[styles.viewAll, { color: theme.linkText }]}>
-                See All
-              </Text>
-            </Pressable>
-          </View>
-          <HomeCampaignSlots campaigns={homeCampaigns} />
-        </View>
-      ) : null}
-
-      {upcomingEvents.length > 0 ? (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>
-              Upcoming
-            </Text>
-            <Pressable onPress={() => router.push('/calendar')} hitSlop={8}>
-              <Text style={[styles.viewAll, { color: theme.linkText }]}>
-                Calendar
-              </Text>
-            </Pressable>
-          </View>
-          {upcomingEvents.map((event, i) => (
-            <Pressable
-              key={`${event.title}-${i}`}
-              onPress={() => router.push('/calendar')}
-              style={({ pressed }) => [
-                styles.eventRow,
-                { backgroundColor: theme.surface, borderColor: theme.border },
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={[styles.eventType, { color: theme.linkText }]}>
-                {event.type}
-              </Text>
-              <Text style={[styles.eventTitle, { color: theme.text }]} numberOfLines={1}>
-                {event.title}
-              </Text>
-              <Text style={[styles.eventDate, { color: theme.textMuted }]}>
-                {event.startDate === event.endDate
-                  ? event.startDate
-                  : `${event.startDate} → ${event.endDate}`}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-
-      {topNotices.length > 0 ? (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>
-              Important notices
-            </Text>
-            <Pressable onPress={() => router.push('/(tabs)/notices')} hitSlop={8}>
-              <Text style={[styles.viewAll, { color: theme.linkText }]}>
-                View All
-              </Text>
-            </Pressable>
-          </View>
-          {topNotices.map((n, i) => (
-            <NoticeRow
-              key={`${n.title}-${i}`}
-              notice={n}
-              onPress={() => router.push('/(tabs)/notices')}
-            />
-          ))}
-        </View>
-      ) : null}
+        ) : null}
       </ScreenShell>
     </View>
   );
@@ -711,6 +208,17 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+  },
+  customizeLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: AppSpacing.xs,
+    paddingVertical: AppSpacing.md,
+  },
+  customizeText: {
+    ...AppTypography.bodySmall,
+    fontWeight: '600',
   },
   card: {
     borderRadius: AppRadius.md,
@@ -756,97 +264,6 @@ const styles = StyleSheet.create({
   },
   dataUnit: {
     ...AppTypography.caption,
-  },
-  menuCard: {
-    borderRadius: AppRadius.md,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  menuHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: AppSpacing.lg,
-    borderBottomWidth: 1,
-  },
-  mealPillContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: AppSpacing.sm,
-  },
-  mealCountdownText: {
-    ...AppTypography.caption,
-    fontFamily: 'monospace',
-    fontVariant: ['tabular-nums'],
-  },
-  mealPill: {
-    borderRadius: AppRadius.full,
-    paddingHorizontal: AppSpacing.sm,
-    paddingVertical: 2,
-  },
-  mealPillText: {
-    fontSize: 10,
-    lineHeight: 14,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  menuBody: {
-    padding: AppSpacing.lg,
-    gap: AppSpacing.sm,
-  },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: AppSpacing.md,
-  },
-  menuDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  menuItemText: {
-    ...AppTypography.bodySmall,
-    flex: 1,
-  },
-  splitColumns: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  column: {
-    flex: 1,
-  },
-  columnHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: AppSpacing.xs,
-    marginBottom: AppSpacing.sm,
-  },
-  columnHeaderTitle: {
-    ...AppTypography.caption,
-    fontWeight: '700',
-    fontSize: 10,
-    letterSpacing: 0.5,
-  },
-  dishList: {
-    gap: AppSpacing.xs,
-  },
-  indicatorDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  unifiedColumn: {
-    width: '100%',
-  },
-  splitDotContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  miniIndicatorDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
   },
   section: {
     gap: AppSpacing.md,
@@ -916,42 +333,5 @@ const styles = StyleSheet.create({
   },
   eventDate: {
     ...AppTypography.caption,
-  },
-  widgetSection: {
-    gap: AppSpacing.xs,
-  },
-  sectionHeadingLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  widgetContent: {
-    gap: 2,
-  },
-  widgetMainRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-  },
-  widgetBusText: {
-    ...AppTypography.body,
-    fontWeight: '600',
-  },
-  widgetCountdown: {
-    ...AppTypography.bodySmall,
-    fontFamily: 'monospace',
-    fontWeight: '600',
-  },
-  widgetRouteText: {
-    ...AppTypography.caption,
-  },
-  widgetEmptyText: {
-    ...AppTypography.bodySmall,
-    fontStyle: 'italic',
-  },
-  widgetDivider: {
-    height: 1,
-    marginVertical: AppSpacing.sm,
   },
 });

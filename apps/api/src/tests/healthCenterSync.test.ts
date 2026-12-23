@@ -314,3 +314,54 @@ describe('parseWorksheetTitle', () => {
     assert.equal(parseWorksheetTitle('Sheet1'), null);
   });
 });
+
+describe('TLS certificate chain configuration for iitj.ac.in', () => {
+  it('supplies the Sectigo intermediate certificate with valid X509 attributes', () => {
+    const pem = __testing.SECTIGO_INTERMEDIATE_CA_PEM;
+    assert.ok(pem.includes('BEGIN CERTIFICATE'));
+    assert.ok(pem.includes('END CERTIFICATE'));
+
+    // Validate using Node's crypto X509Certificate parser
+    const crypto = require('crypto');
+    const cert = new crypto.X509Certificate(pem);
+    assert.ok(cert.subject.includes('Sectigo Public Server Authentication CA OV R36'));
+    assert.ok(cert.issuer.includes('Sectigo Public Server Authentication Root R46'));
+  });
+});
+
+
+describe('resolveScheduleSheetUrl — roster keeps syncing when iitj.ac.in is unreachable', () => {
+  const { resolveScheduleSheetUrl, KNOWN_SCHEDULE_SHEET_URL, resetRememberedSheetUrl } = __testing;
+  const SHEET = 'https://docs.google.com/spreadsheets/d/e/2PACX-newsheet/pubhtml?gid=1';
+
+  it('uses the sheet embedded on the institute page when the page loads', async () => {
+    resetRememberedSheetUrl();
+    const got = await resolveScheduleSheetUrl(async () => `<html><iframe src="${SHEET}"></iframe></html>`);
+    assert.deepEqual(got, { url: SHEET, source: 'page' });
+  });
+
+  it('falls back to the last sheet seen when the page later fails', async () => {
+    resetRememberedSheetUrl();
+    await resolveScheduleSheetUrl(async () => `<iframe src="${SHEET}"></iframe>`);
+    const got = await resolveScheduleSheetUrl(async () => {
+      throw new Error('The operation was aborted due to timeout');
+    });
+    assert.deepEqual(got, { url: SHEET, source: 'remembered' });
+  });
+
+  it('falls back to the known sheet after a restart when the page has never loaded', async () => {
+    resetRememberedSheetUrl();
+    const got = await resolveScheduleSheetUrl(async () => {
+      throw new Error('GET https://www.iitj.ac.in/... -> 403');
+    });
+    assert.deepEqual(got, { url: KNOWN_SCHEDULE_SHEET_URL, source: 'known' });
+  });
+
+  it('ignores a page with no sheet, or an iframe that is not a Google Sheet', async () => {
+    resetRememberedSheetUrl();
+    const none = await resolveScheduleSheetUrl(async () => '<html><p>Maintenance</p></html>');
+    assert.equal(none.source, 'known');
+    const other = await resolveScheduleSheetUrl(async () => '<iframe src="https://example.com/x"></iframe>');
+    assert.equal(other.source, 'known');
+  });
+});

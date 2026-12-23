@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { goBack } from '@/navigation/goBack';
 import {
   Alert,
   Pressable,
@@ -37,14 +38,15 @@ function uuid(): string {
 export default function AddClassScreen() {
   const theme = useThemeColors();
   const posthog = usePostHog();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, day } = useLocalSearchParams<{ id?: string; day?: string }>();
   const isEdit = Boolean(id);
 
   const [className, setClassName] = useState('');
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('10:00');
   const [classType, setClassType] = useState<ClassType>('lecture');
-  const [daysOfWeek, setDaysOfWeek] = useState<string[]>(['mon']);
+  // "+ Add New" on the timetable opens this with the day being viewed already chosen.
+  const [daysOfWeek, setDaysOfWeek] = useState<string[]>([(DAYS as readonly string[]).includes(String(day)) ? String(day) : 'mon']);
   const [room, setRoom] = useState('');
   const [reminderEnabled, setReminderEnabled] = useState(true);
   const [showOnHome, setShowOnHome] = useState(false);
@@ -112,7 +114,7 @@ export default function AddClassScreen() {
         show_on_home: showOnHome,
       });
     }
-    router.back();
+    goBack();
   }, [className, startTime, endTime, classType, daysOfWeek, room, reminderEnabled, showOnHome, id, posthog]);
 
   const remove = useCallback(async () => {
@@ -121,7 +123,7 @@ export default function AddClassScreen() {
     if (old) await cancelClassNotifications(old.id, old.daysOfWeek);
     await deleteTimetableEntry(String(id));
     posthog.capture('timetable_class_deleted', { class_type: old?.classType ?? null });
-    router.back();
+    goBack();
   }, [id, posthog]);
 
   const inputStyle = [
