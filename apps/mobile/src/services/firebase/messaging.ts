@@ -14,10 +14,9 @@
  * Keeps existing expo-notifications for local scheduling (class/laundry reminders).
  */
 
-import { Platform, NativeModules } from 'react-native';
-import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 import { router } from 'expo-router';
-import { isFirebaseReady, isNativeBuild } from './firebase';
+import { hasNativeFirebase, isFirebaseReady, isNativeBuild } from './firebase';
 import { Analytics } from './trackingApi';
 import { log as crashLog } from './crashlytics';
 import { getSetting, setSetting } from '@/services/cache';
@@ -29,8 +28,15 @@ import { getOrCreateDeviceId } from './deviceId';
 interface RemoteMessage {
   messageId?: string;
   notification?: { title?: string; body?: string };
-  data?: Record<string, string>;
+  /** FCM data values arrive as strings; the SDK types also allow objects. */
+  data?: Record<string, string | object>;
   sentTime?: number;
+}
+
+/** Reads a string value from the message's data payload (non-strings are ignored). */
+function dataString(message: RemoteMessage, key: string): string | undefined {
+  const value = message.data?.[key];
+  return typeof value === 'string' ? value : undefined;
 }
 
 export interface NotificationRecord {
@@ -83,16 +89,17 @@ const RETRY_DELAYS = [2000, 4000, 8000, 16000];
 
 // ─── State ──────────────────────────────────────────────────────────────────────
 
-let messaging: Awaited<ReturnType<typeof getMessaging>> = null;
+/** Modular Messaging API + default instance; null until initFCM succeeds. */
+let messaging: Awaited<ReturnType<typeof loadMessaging>> = null;
 let unsubTokenRefresh: (() => void) | null = null;
 let unsubForeground: (() => void) | null = null;
 let unsubOpenedApp: (() => void) | null = null;
 
-async function getMessaging() {
+async function loadMessaging() {
   if (!isFirebaseReady() || !isNativeBuild()) return null;
   try {
-    const { default: m } = await import('@react-native-firebase/messaging');
-    return m();
+    const mod = await import('@react-native-firebase/messaging');
+    return { mod, instance: mod.getMessaging() };
   } catch {
     return null;
   }
@@ -111,37 +118,38 @@ import { sanitizeNotificationError } from '@/utils/errorSanitizer';
  * - Sets up foreground + tap handlers
  */
 export async function initFCM(): Promise<void> {
-  messaging = await getMessaging();
+  messaging = await loadMessaging();
   if (!messaging) return;
+  const { mod, instance } = messaging;
 
   try {
     // Request permission (iOS — Android auto-granted)
-    await messaging.requestPermission();
+    await mod.requestPermission(instance);
 
     // Get + register token
-    const token = await messaging.getToken();
+    const token = await mod.getToken(instance);
     await registerToken(token);
 
     // Subscribe to default topics
     await subscribeToDefaults();
 
     // Handle token refresh
-    unsubTokenRefresh = messaging.onTokenRefresh((newToken: string) => {
+    unsubTokenRefresh = mod.onTokenRefresh(instance, (newToken: string) => {
       void registerToken(newToken);
     });
 
     // Foreground messages
-    unsubForeground = messaging.onMessage((message: RemoteMessage) => {
+    unsubForeground = mod.onMessage(instance, (message: RemoteMessage) => {
       handleNotificationReceived(message);
     });
 
     // Notification tap while app is in background
-    unsubOpenedApp = messaging.onNotificationOpenedApp((message: RemoteMessage) => {
+    unsubOpenedApp = mod.onNotificationOpenedApp(instance, (message: RemoteMessage) => {
       handleNotificationTap(message);
     });
 
     // Check if app was opened from a quit-state notification
-    const initialMessage = await messaging.getInitialNotification();
+    const initialMessage = await mod.getInitialNotification(instance);
     if (initialMessage) {
       handleNotificationTap(initialMessage);
     }
@@ -243,7 +251,7 @@ async function syncDeviceTopics(): Promise<void> {
 async function subscribeToDefaults(): Promise<void> {
   if (!messaging) return;
   try {
-    await messaging.subscribeToTopic('iitj_all');
+    await messaging.mod.subscribeToTopic(messaging.instance, 'iitj_all');
   } catch {
     // Non-fatal — topics can be subscribed later
   }
@@ -253,7 +261,7 @@ async function subscribeToDefaults(): Promise<void> {
 export async function subscribeToTopic(topic: FCMTopic): Promise<void> {
   if (!messaging) return;
   try {
-    await messaging.subscribeToTopic(topic);
+    await messaging.mod.subscribeToTopic(messaging.instance, topic);
     const prefs = getSetting<Record<string, boolean>>('topicPrefs', {});
     prefs[topic] = true;
     setSetting('topicPrefs', prefs);
@@ -268,7 +276,7 @@ export async function subscribeToTopic(topic: FCMTopic): Promise<void> {
 export async function unsubscribeFromTopic(topic: FCMTopic): Promise<void> {
   if (!messaging) return;
   try {
-    await messaging.unsubscribeFromTopic(topic);
+    await messaging.mod.unsubscribeFromTopic(messaging.instance, topic);
     const prefs = getSetting<Record<string, boolean>>('topicPrefs', {});
     prefs[topic] = false;
     setSetting('topicPrefs', prefs);
@@ -288,9 +296,9 @@ export async function syncTopicSubscriptions(): Promise<void> {
     const enabled = prefs[topic] !== false; // default: subscribed
     try {
       if (enabled) {
-        await messaging.subscribeToTopic(topic);
+        await messaging.mod.subscribeToTopic(messaging.instance, topic);
       } else {
-        await messaging.unsubscribeFromTopic(topic);
+        await messaging.mod.unsubscribeFromTopic(messaging.instance, topic);
       }
     } catch {
       // Continue with other topics
@@ -303,8 +311,8 @@ export async function syncTopicSubscriptions(): Promise<void> {
 function handleNotificationReceived(message: RemoteMessage): void {
   const title = message.notification?.title ?? 'New notification';
   const body = message.notification?.body ?? '';
-  const category = message.data?.category;
-  const screen = message.data?.screen;
+  const category = dataString(message, 'category');
+  const screen = dataString(message, 'screen');
 
   // Save to history
   saveToHistory({ title, body, category, screen });
@@ -318,9 +326,9 @@ function handleNotificationReceived(message: RemoteMessage): void {
 }
 
 function handleNotificationTap(message: RemoteMessage): void {
-  const screen = message.data?.screen;
-  const category = message.data?.category;
-  const campaignId = message.data?.id;
+  const screen = dataString(message, 'screen');
+  const category = dataString(message, 'category');
+  const campaignId = dataString(message, 'id');
 
   Analytics.trackEvent('notification_opened', { category: category ?? 'general', screen: screen ?? 'home' });
   void crashLog(`Notification tapped: ${screen ?? 'home'}`);
@@ -399,20 +407,20 @@ export function clearHistory(): void {
  * NOTE: This must be called outside of any component/effect — at module load time.
  */
 export function registerBackgroundHandler(): void {
-  const isExpoGo = Constants.executionEnvironment === 'storeClient';
-  if (!isNativeBuild() || isExpoGo || !NativeModules.RNFBAppModule) return;
+  if (!hasNativeFirebase()) return;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const m = require('@react-native-firebase/messaging').default;
-    m().setBackgroundMessageHandler(async (message: RemoteMessage) => {
+    const mod =
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('@react-native-firebase/messaging') as typeof import('@react-native-firebase/messaging');
+    mod.setBackgroundMessageHandler(mod.getMessaging(), async (message: RemoteMessage) => {
       // Save to history for when user opens app
       const title = message.notification?.title ?? 'New notification';
       const body = message.notification?.body ?? '';
       saveToHistory({
         title,
         body,
-        category: message.data?.category,
-        screen: message.data?.screen,
+        category: dataString(message, 'category'),
+        screen: dataString(message, 'screen'),
       });
     });
   } catch {
