@@ -16,11 +16,12 @@ interface Trace {
   putAttribute(name: string, value: string): void;
 }
 
-async function getPerf() {
+/** Loads the modular Performance API together with the default instance. */
+async function loadPerf() {
   if (!isFirebaseReady() || !PERF_ENABLED) return null;
   try {
-    const { default: perf } = await import('@react-native-firebase/perf');
-    return perf();
+    const mod = await import('@react-native-firebase/perf');
+    return { mod, instance: mod.getPerformance() };
   } catch {
     return null;
   }
@@ -39,13 +40,22 @@ export async function startTrace(name: string): Promise<Trace> {
     putAttribute: () => {},
   };
 
-  const p = await getPerf();
+  const p = await loadPerf();
   if (!p) return noopTrace;
 
   try {
-    const trace = await p.newTrace(name);
-    await trace.start();
-    return trace;
+    // start()/stop() are synchronous in the modular API; the handle keeps the
+    // Promise-returning shape callers already rely on.
+    const trace = p.mod.trace(p.instance, name);
+    trace.start();
+    return {
+      start: async () => {},
+      stop: async () => {
+        trace.stop();
+      },
+      putMetric: (metric, value) => trace.putMetric(metric, value),
+      putAttribute: (attr, value) => trace.putAttribute(attr, value),
+    };
   } catch {
     return noopTrace;
   }

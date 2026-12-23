@@ -25,11 +25,16 @@ export type RemoteConfigDefaults = typeof DEFAULTS;
 
 let fetched = false;
 
-async function getRemoteConfig() {
+type RemoteConfigModule = typeof import('@react-native-firebase/remote-config');
+
+/** Modular API + default instance, kept after the first successful fetch for the sync getters. */
+let loaded: { mod: RemoteConfigModule; instance: ReturnType<RemoteConfigModule['getRemoteConfig']> } | null = null;
+
+async function loadRemoteConfig() {
   if (!isFirebaseReady() || !isNativeBuild()) return null;
   try {
-    const { default: remoteConfig } = await import('@react-native-firebase/remote-config');
-    return remoteConfig();
+    const mod = await import('@react-native-firebase/remote-config');
+    return { mod, instance: mod.getRemoteConfig() };
   } catch {
     return null;
   }
@@ -41,13 +46,19 @@ async function getRemoteConfig() {
  * Call once at app startup.
  */
 export async function fetchRemoteConfig(): Promise<void> {
-  const rc = await getRemoteConfig();
+  const rc = await loadRemoteConfig();
   if (!rc) return;
 
   try {
-    await rc.setDefaults(DEFAULTS as Record<string, string | number | boolean>);
-    await rc.setConfigSettings({ minimumFetchIntervalMillis: __DEV__ ? 0 : 3600000 });
-    await rc.fetchAndActivate();
+    // The modular API sets defaults and settings through properties (as the
+    // Firebase JS SDK does); the native updates are queued ahead of the fetch.
+    rc.instance.defaultConfig = { ...DEFAULTS };
+    rc.instance.settings = {
+      fetchTimeoutMillis: 60000,
+      minimumFetchIntervalMillis: __DEV__ ? 0 : 3600000,
+    };
+    await rc.mod.fetchAndActivate(rc.instance);
+    loaded = rc;
     fetched = true;
   } catch {
     // Use cached/default values — never crash
@@ -56,11 +67,10 @@ export async function fetchRemoteConfig(): Promise<void> {
 
 /** Get a boolean config value. */
 export function getBoolean(key: RemoteConfigKey): boolean {
-  if (!fetched) return DEFAULTS[key] as boolean;
+  if (!fetched || !loaded) return DEFAULTS[key] as boolean;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const remoteConfig = require('@react-native-firebase/remote-config').default;
-    return remoteConfig().getBoolean(key);
+    if (!loaded) throw new Error('remote config not loaded');
+    return loaded.mod.getBoolean(loaded.instance, key);
   } catch {
     return DEFAULTS[key] as boolean;
   }
@@ -68,11 +78,10 @@ export function getBoolean(key: RemoteConfigKey): boolean {
 
 /** Get a string config value. */
 export function getString(key: RemoteConfigKey): string {
-  if (!fetched) return DEFAULTS[key] as string;
+  if (!fetched || !loaded) return DEFAULTS[key] as string;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const remoteConfig = require('@react-native-firebase/remote-config').default;
-    return remoteConfig().getString(key);
+    if (!loaded) throw new Error('remote config not loaded');
+    return loaded.mod.getString(loaded.instance, key);
   } catch {
     return DEFAULTS[key] as string;
   }
@@ -80,11 +89,10 @@ export function getString(key: RemoteConfigKey): string {
 
 /** Get a number config value. */
 export function getNumber(key: RemoteConfigKey): number {
-  if (!fetched) return Number(DEFAULTS[key]) || 0;
+  if (!fetched || !loaded) return Number(DEFAULTS[key]) || 0;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const remoteConfig = require('@react-native-firebase/remote-config').default;
-    return remoteConfig().getNumber(key);
+    if (!loaded) throw new Error('remote config not loaded');
+    return loaded.mod.getNumber(loaded.instance, key);
   } catch {
     return Number(DEFAULTS[key]) || 0;
   }

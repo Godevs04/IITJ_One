@@ -7,21 +7,22 @@ import { isFirebaseReady, isAnalyticsEnabled } from './firebase';
 
 type EventParams = Record<string, string | number | boolean | undefined>;
 
-async function getAnalytics() {
+/** Loads the modular Analytics API together with the default instance. */
+async function loadAnalytics() {
   if (!isFirebaseReady() || !isAnalyticsEnabled()) return null;
   try {
-    const { default: analytics } = await import('@react-native-firebase/analytics');
-    return analytics();
+    const mod = await import('@react-native-firebase/analytics');
+    return { mod, instance: mod.getAnalytics() };
   } catch {
     return null;
   }
 }
 
 export async function logScreenView(screenName: string, screenClass?: string): Promise<void> {
-  const a = await getAnalytics();
+  const a = await loadAnalytics();
   if (!a) return;
   try {
-    await a.logScreenView({
+    await a.mod.logScreenView(a.instance, {
       screen_name: screenName,
       screen_class: screenClass ?? screenName,
     });
@@ -31,7 +32,7 @@ export async function logScreenView(screenName: string, screenClass?: string): P
 }
 
 export async function logEvent(name: string, params?: EventParams): Promise<void> {
-  const a = await getAnalytics();
+  const a = await loadAnalytics();
   if (!a) return;
   try {
     const clean: Record<string, string | number | boolean> = {};
@@ -40,47 +41,47 @@ export async function logEvent(name: string, params?: EventParams): Promise<void
         if (v !== undefined) clean[k] = v;
       }
     }
-    await a.logEvent(name, clean);
+    await a.mod.logEvent(a.instance, name, clean);
   } catch {
     // Silently ignore
   }
 }
 
 export async function setUserId(id: string | null): Promise<void> {
-  const a = await getAnalytics();
+  const a = await loadAnalytics();
   if (!a) return;
   try {
-    await a.setUserId(id);
+    await a.mod.setUserId(a.instance, id);
   } catch {
     // Silently ignore
   }
 }
 
 export async function setUserProperty(name: string, value: string | null): Promise<void> {
-  const a = await getAnalytics();
+  const a = await loadAnalytics();
   if (!a) return;
   try {
-    await a.setUserProperty(name, value);
+    await a.mod.setUserProperty(a.instance, name, value);
   } catch {
     // Silently ignore
   }
 }
 
 export async function setUserProperties(props: Record<string, string | null>): Promise<void> {
-  const a = await getAnalytics();
+  const a = await loadAnalytics();
   if (!a) return;
   try {
-    await a.setUserProperties(props);
+    await a.mod.setUserProperties(a.instance, props);
   } catch {
     // Silently ignore
   }
 }
 
 export async function resetAnalytics(): Promise<void> {
-  const a = await getAnalytics();
+  const a = await loadAnalytics();
   if (!a) return;
   try {
-    await a.resetAnalyticsData();
+    await a.mod.resetAnalyticsData(a.instance);
   } catch {
     // Silently ignore
   }

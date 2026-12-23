@@ -5,11 +5,12 @@
 
 import { isFirebaseReady, isCrashlyticsEnabled } from './firebase';
 
-async function getCrashlytics() {
+/** Loads the modular Crashlytics API together with the default instance. */
+async function loadCrashlytics() {
   if (!isFirebaseReady() || !isCrashlyticsEnabled()) return null;
   try {
-    const { default: crashlytics } = await import('@react-native-firebase/crashlytics');
-    return crashlytics();
+    const mod = await import('@react-native-firebase/crashlytics');
+    return { mod, instance: mod.getCrashlytics() };
   } catch {
     return null;
   }
@@ -17,13 +18,13 @@ async function getCrashlytics() {
 
 /** Record a non-fatal error (handled exception). */
 export async function recordError(error: Error, context?: string): Promise<void> {
-  const c = await getCrashlytics();
+  const c = await loadCrashlytics();
   if (!c) return;
   try {
     if (context) {
-      await c.log(context);
+      c.mod.log(c.instance, context);
     }
-    await c.recordError(error);
+    c.mod.recordError(c.instance, error);
   } catch {
     // Never crash because of Crashlytics
   }
@@ -31,10 +32,10 @@ export async function recordError(error: Error, context?: string): Promise<void>
 
 /** Log a message (breadcrumb) to Crashlytics. */
 export async function log(message: string): Promise<void> {
-  const c = await getCrashlytics();
+  const c = await loadCrashlytics();
   if (!c) return;
   try {
-    await c.log(message);
+    c.mod.log(c.instance, message);
   } catch {
     // Silently ignore
   }
@@ -42,10 +43,10 @@ export async function log(message: string): Promise<void> {
 
 /** Set a custom key-value pair that appears in crash reports. */
 export async function setAttribute(key: string, value: string): Promise<void> {
-  const c = await getCrashlytics();
+  const c = await loadCrashlytics();
   if (!c) return;
   try {
-    await c.setAttribute(key, value);
+    await c.mod.setAttribute(c.instance, key, value);
   } catch {
     // Silently ignore
   }
@@ -53,10 +54,10 @@ export async function setAttribute(key: string, value: string): Promise<void> {
 
 /** Set multiple custom attributes at once. */
 export async function setAttributes(attrs: Record<string, string>): Promise<void> {
-  const c = await getCrashlytics();
+  const c = await loadCrashlytics();
   if (!c) return;
   try {
-    await c.setAttributes(attrs);
+    await c.mod.setAttributes(c.instance, attrs);
   } catch {
     // Silently ignore
   }
@@ -64,10 +65,10 @@ export async function setAttributes(attrs: Record<string, string>): Promise<void
 
 /** Set the user identifier for crash reports (anonymous). */
 export async function setUserId(id: string): Promise<void> {
-  const c = await getCrashlytics();
+  const c = await loadCrashlytics();
   if (!c) return;
   try {
-    await c.setUserId(id);
+    await c.mod.setUserId(c.instance, id);
   } catch {
     // Silently ignore
   }
@@ -75,7 +76,7 @@ export async function setUserId(id: string): Promise<void> {
 
 /** Force a test crash (development only). */
 export async function testCrash(): Promise<void> {
-  const c = await getCrashlytics();
+  const c = await loadCrashlytics();
   if (!c) return;
-  c.crash();
+  c.mod.crash(c.instance);
 }
