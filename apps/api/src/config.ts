@@ -58,6 +58,12 @@ export const config = {
    * single-instance behavior is byte-for-byte unchanged from Phase 1–5.
    */
   redisUrl: process.env.REDIS_URL || null,
+  /**
+   * Live bus tracking master switch — OFF unless LIVE_TRACKING_ENABLED=true. When off, GET /transport/live
+   * answers with no trips, POST /ride/start and socket `location:update` are refused, and no bus-position
+   * work (Mongo writes, Redis commands) happens. The timetable, next-bus and alert endpoints are unaffected.
+   */
+  liveTrackingEnabled: process.env.LIVE_TRACKING_ENABLED === 'true',
   /** Optional shared-secret gate for GET /metrics, in addition to network-level restriction (the standard Prometheus scraping practice). Unset = open, matching most self-hosted Prometheus setups. */
   metricsToken: process.env.METRICS_TOKEN || null,
   /** Socket.IO CORS — defaults to '*' to preserve Phase 1's behavior exactly (mobile clients send no fixed Origin); set to a comma-separated allowlist to restrict in production. */

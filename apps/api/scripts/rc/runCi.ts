@@ -129,6 +129,8 @@ function startServer(): ChildProcess {
   // map, Prometheus counters) partway through a CI run.
   return spawn(process.execPath, [tsxCli, 'src/index.ts'], {
     cwd: API_DIR,
+    // The RC suite exercises live tracking, which is off by default.
+    env: { ...process.env, LIVE_TRACKING_ENABLED: 'true' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 }

@@ -11,6 +11,7 @@ import { getTimeProvider } from '../../services/timeProvider';
 import { incrementCounter } from '../../services/metrics';
 import { createRideSession, endRideSession, getRideSessionBySessionId, getTripById, getVehicleById } from '../../store';
 import { log } from '../../utils/logger';
+import { config } from '../../config';
 
 const router = Router();
 
@@ -35,6 +36,11 @@ router.post(
       latitude: number;
       longitude: number;
     };
+
+    if (!config.liveTrackingEnabled) {
+      res.status(503).json({ error: 'live_tracking_disabled' });
+      return;
+    }
 
     const assignment = await assignTripForRideStart({ campusId, direction, latitude, longitude, at: getTimeProvider().now() });
     if (!assignment.ok) {
